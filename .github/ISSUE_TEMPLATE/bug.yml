@@ -17,7 +17,7 @@ body:
   - type: input
     attributes:
       label: Which version?
-      placeholder: For example v0.1.1
+      placeholder: For example v0.4.3
   - type: textarea
     attributes:
       label: Logs

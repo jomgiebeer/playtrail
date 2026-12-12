@@ -7,20 +7,35 @@
 
 _Follow the trail of everything you play._
 
-![Self-hosted](https://img.shields.io/badge/self--hosted-c91432?style=for-the-badge)
-![Go](https://img.shields.io/badge/Go-1d1d1f?style=for-the-badge&logo=go&logoColor=white)
-[![Docker](https://img.shields.io/badge/Docker-1d1d1f?style=for-the-badge&logo=docker&logoColor=white)](https://github.com/limcrfudeag51/playtrail/pkgs/container/playtrail)
+[![Live Demo](https://img.shields.io/badge/live%20demo-c91432?style=for-the-badge)](https://playtrail-demo.netlify.app)
+[![Release](https://img.shields.io/github/v/release/limcrfudeag51/playtrail?style=for-the-badge&color=1d1d1f)](https://github.com/limcrfudeag51/playtrail/releases/latest)
+[![CI](https://img.shields.io/github/actions/workflow/status/limcrfudeag51/playtrail/ci.yml?branch=main&style=for-the-badge&label=CI)](https://github.com/limcrfudeag51/playtrail/actions/workflows/ci.yml)
 [![AGPL-3.0 license](https://img.shields.io/badge/license-AGPL--3.0-1d1d1f?style=for-the-badge)](LICENSE)
+
+<p>
+  <a href="#install">Install</a> ·
+  <a href="#documentation">Documentation</a> ·
+  <a href="https://github.com/limcrfudeag51/playtrail/discussions">Discussions</a> ·
+  <a href="https://github.com/limcrfudeag51/playtrail/issues/new?template=bug.yml">Report a bug</a>
+</p>
 
 </div>
 
-I wanted an app that keeps track of all the music I listen to: one that looks as good as Apple Music, shows what I played and when, and works as well on a phone as on a computer. Playtrail is that app. It runs on your own server and collects what you play in all your music apps.
+Playtrail is a self-hosted music tracker that collects what you listen to across all your music apps. I built it because I wanted a listening history that looks as good as Apple Music and works just as well on a phone as on a computer.
 
-[Try the live demo](https://playtrail-demo.netlify.app). You don't need an account. The listening history is made up; the albums are real.
+[Try the live demo](https://playtrail-demo.netlify.app) (no account needed, made-up history with real albums).
 
 ![The home page cut into eight diagonal strips, each in another colour theme](docs/screenshots/themes.png)
 
 _Eight colour themes, each in light and dark._
+
+## At a glance
+
+- **Lightweight single container:** ~10 MB Docker image with built-in SQLite, no separate database server needed.
+- **Works with all your apps:** Navidrome, ListenBrainz scrobblers (like Pano Scrobbler), and Spotify, Tidal, Apple Music, Jellyfin and Plex via multi-scrobbler.
+- **Easy to move over:** import history from ListenBrainz, Last.fm, Spotify, Maloja and Tidal, or move a whole Koito database over.
+- **Built for households:** separate accounts with their own history, settings and API keys.
+- **Made to look and feel native:** eight colour themes (light and dark), "Your year" recaps, phone app support, and English + Dutch UI.
 
 ## What it does
 
@@ -127,7 +142,7 @@ PLAYTRAIL_DATA_DIR=./data PLAYTRAIL_PASSWORD='...' ./playtrail serve
 
 ## Plans
 
-Next up are genres and a recap every month. After that come milestones, and maybe a way to compare your taste with someone else's. Missing something? [Send in your idea](https://github.com/limcrfudeag51/playtrail/issues/new?title=Idea%3A%20).
+Next up are genres and a recap every month. After that come milestones, and maybe a way to compare your taste with someone else's. Missing something? [Send in your idea](https://github.com/limcrfudeag51/playtrail/issues/new?template=feature.yml) or start a thread in [Discussions](https://github.com/limcrfudeag51/playtrail/discussions).
 
 ## Documentation
 
@@ -138,6 +153,10 @@ Next up are genres and a recap every month. After that come milestones, and mayb
 - [Security](docs/SECURITY.md): running it safely and reporting a problem
 
 The listening history in the screenshots is made up.
+
+## Translations
+
+Playtrail is available in English and Dutch. Adding another language takes a single JavaScript file (use [nl.js](app/web/static/nl.js) as a starting point and run `node app/web/nl-check.mjs` to check for missing texts). Pull requests with new languages are very welcome.
 
 ## Contributing & license
 
