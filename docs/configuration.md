@@ -17,4 +17,5 @@ All settings are environment variables; with Docker, add them under `environment
 | `PLAYTRAIL_ALLOW_LOCAL_NAVIDROME` | `false` | Allow Navidrome on `localhost`. |
 | `PLAYTRAIL_SPOTIFY_CLIENT_ID`, `PLAYTRAIL_SPOTIFY_CLIENT_SECRET` | – | Optional: Spotify as an extra source of pictures. |
 | `PLAYTRAIL_DISABLE_DEEZER`, `PLAYTRAIL_DISABLE_ITUNES`, `PLAYTRAIL_DISABLE_COVER_ART_ARCHIVE`, `PLAYTRAIL_DISABLE_MUSICBRAINZ` | `false` | Turn off a source. MusicBrainz and iTunes also provide release years. |
+| `PLAYTRAIL_DISABLE_UPDATES` | `false` | `true`: turn off update checks against GitHub. |
 | `PLAYTRAIL_LBZ_RELAY_URL`, `PLAYTRAIL_LBZ_RELAY_TOKEN` | – | Pass every listen of the main user on to another ListenBrainz server, e.g. `https://api.listenbrainz.org/1`. Set both. |

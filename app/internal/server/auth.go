@@ -136,6 +136,10 @@ func (s *Server) mainPasswordOK(pw string) bool {
 }
 
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("X-Playtrail") == "" {
+		jsonErr(w, 403, "Invalid request")
+		return
+	}
 	if !s.loginLimit.allow(s.clientIP(r)) {
 		jsonErr(w, 429, "Too many attempts, try again in a minute")
 		return

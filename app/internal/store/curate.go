@@ -8,6 +8,11 @@ import (
 	"strings"
 )
 
+// UserError is an error message that is safe to show directly to the user (HTTP 400).
+type UserError string
+
+func (e UserError) Error() string { return string(e) }
+
 // MissingFor returns what the picture fetcher needs to look an item up again.
 func (s *Store) MissingFor(kind string, id int64) (Missing, error) {
 	m := Missing{ID: id}
@@ -28,7 +33,7 @@ func (s *Store) MissingFor(kind string, id int64) (Missing, error) {
 // Later scrobbles with the old name end up at `into` too (the alias moves along).
 func (s *Store) MergeArtists(from, into int64) error {
 	if from == into {
-		return errors.New("choose another artist")
+		return UserError("choose another artist")
 	}
 	tx, err := s.DB.Begin()
 	if err != nil {
@@ -36,8 +41,11 @@ func (s *Store) MergeArtists(from, into int64) error {
 	}
 	defer tx.Rollback()
 	var n int
-	if tx.QueryRow(`SELECT count(*) FROM artists WHERE id IN (?,?)`, from, into).Scan(&n); n != 2 {
-		return errors.New("artist not found")
+	if err := tx.QueryRow(`SELECT count(*) FROM artists WHERE id IN (?,?)`, from, into).Scan(&n); err != nil {
+		return err
+	}
+	if n != 2 {
+		return UserError("artist not found")
 	}
 	for _, q := range []string{
 		`INSERT INTO track_artists(track_id,artist_id,is_primary) SELECT track_id,?,is_primary FROM track_artists WHERE artist_id=? ON CONFLICT(track_id,artist_id) DO UPDATE SET is_primary=MAX(is_primary,excluded.is_primary)`,
@@ -64,6 +72,50 @@ func (s *Store) MergeArtists(from, into int64) error {
 	return tx.Commit()
 }
 
+// renameKinds holds, per kind, its table and name column, the query that finds another item a scrobble
+// with that name would land on (?1 key, ?2 id), and the error for that case.
+var renameKinds = map[string]struct{ table, col, clash, taken string }{
+	"artist": {"artists", "name", `SELECT item_id FROM aliases WHERE kind='artist' AND key=?1 AND item_id!=?2 LIMIT 1`,
+		"Another artist already has this name; use Merge instead"},
+	"album": {"albums", "title", `SELECT a.item_id FROM aliases a JOIN album_artists x ON x.album_id=a.item_id WHERE a.kind='album' AND a.key=?1 AND a.item_id!=?2
+		AND x.artist_id IN (SELECT artist_id FROM album_artists WHERE album_id=?2) LIMIT 1`, "Another album by this artist already has this name; use Merge instead"},
+	"track": {"tracks", "title", `SELECT a.item_id FROM aliases a JOIN tracks t ON t.id=a.item_id WHERE a.kind='track' AND a.key=?1 AND a.item_id!=?2
+		AND t.album_id=(SELECT album_id FROM tracks WHERE id=?2) LIMIT 1`, "Another track on this album already has this name"},
+}
+
+// Rename gives an artist, album or track a new name. The old spelling stays an alias, so later scrobbles
+// with it still land here. A name that would clash with another item is refused: that is a merge.
+func (s *Store) Rename(kind string, id int64, name string) error {
+	k, ok := renameKinds[kind]
+	if !ok {
+		return UserError(fmt.Sprintf("unknown kind: %s", kind))
+	}
+	name = strings.Join(strings.Fields(name), " ")
+	if name == "" || len(name) > 120 {
+		return UserError("Enter a name of 1 to 120 characters")
+	}
+	tx, err := s.DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var other int64
+	if err := tx.QueryRow(k.clash, Key(name), id).Scan(&other); err == nil {
+		return UserError(k.taken)
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if r, err := tx.Exec(`UPDATE `+k.table+` SET `+k.col+`=? WHERE id=?`, name, id); err != nil {
+		return err
+	} else if n, _ := r.RowsAffected(); n != 1 {
+		return UserError("Not found")
+	}
+	if err := addAlias(tx, kind, id, name, "manual", true); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 // SplitArtist turns one combined artist ("A, B") into separate artists and remembers the rule,
 // so later scrobbles of the combined name are split the same way. Returns the new artist ids.
 func (s *Store) SplitArtist(id int64, names []string) ([]int64, error) {
@@ -76,7 +128,7 @@ func (s *Store) SplitArtist(id int64, names []string) ([]int64, error) {
 		}
 	}
 	if len(clean) < 2 || len(clean) > 8 {
-		return nil, errors.New("enter 2 to 8 names")
+		return nil, UserError("enter 2 to 8 names")
 	}
 	tx, err := s.DB.Begin()
 	if err != nil {
@@ -84,8 +136,10 @@ func (s *Store) SplitArtist(id int64, names []string) ([]int64, error) {
 	}
 	defer tx.Rollback()
 	var old string
-	if err := tx.QueryRow(`SELECT name FROM artists WHERE id=?`, id).Scan(&old); err != nil {
-		return nil, errors.New("artist not found")
+	if err := tx.QueryRow(`SELECT name FROM artists WHERE id=?`, id).Scan(&old); errors.Is(err, sql.ErrNoRows) {
+		return nil, UserError("artist not found")
+	} else if err != nil {
+		return nil, err
 	}
 	ids := make([]int64, len(clean))
 	for i, n := range clean {
@@ -93,7 +147,7 @@ func (s *Store) SplitArtist(id int64, names []string) ([]int64, error) {
 			return nil, err
 		}
 		if ids[i] == id {
-			return nil, errors.New("one of the names is the current artist itself")
+			return nil, UserError("one of the names is the current artist itself")
 		}
 	}
 	for i, nid := range ids {
@@ -135,7 +189,7 @@ func (s *Store) SplitArtist(id int64, names []string) ([]int64, error) {
 // listens added together) and removes `from`. The old title keeps pointing at `into` for later scrobbles.
 func (s *Store) MergeAlbums(from, into int64) error {
 	if from == into {
-		return errors.New("choose another album")
+		return UserError("choose another album")
 	}
 	tx, err := s.DB.Begin()
 	if err != nil {
@@ -143,8 +197,11 @@ func (s *Store) MergeAlbums(from, into int64) error {
 	}
 	defer tx.Rollback()
 	var n int
-	if tx.QueryRow(`SELECT count(*) FROM albums WHERE id IN (?,?)`, from, into).Scan(&n); n != 2 {
-		return errors.New("album not found")
+	if err := tx.QueryRow(`SELECT count(*) FROM albums WHERE id IN (?,?)`, from, into).Scan(&n); err != nil {
+		return err
+	}
+	if n != 2 {
+		return UserError("album not found")
 	}
 	target := map[string]int64{}
 	rows, err := tx.Query(`SELECT id,title FROM tracks WHERE album_id=?`, into)

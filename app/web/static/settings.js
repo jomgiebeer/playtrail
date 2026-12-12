@@ -1,11 +1,11 @@
 import { seg, activate, segs, place } from './seg.js';
-import { MODES, appMode, setAppMode, LOGOS, logoMode, setLogoMode, logo } from './apps.js';
+import { MODES, appMode, setAppMode, LOGOS, logoMode, setLogoMode, logo, KNOWN, shownApp, setAppName } from './apps.js';
 import { SCHEMES, PALETTES, LAYOUTS, scheme, palette, setScheme, setPalette, banner, setBanner, layout, setLayout } from './theme.js';
 import { dupesCard, wireDupes } from './dupes.js';
 import { usersCard, wireUsers } from './users.js';
 import { tr, LANG, LANGS, setLang, WEEK, CLOCK, NUMS, setPref } from './i18n.js';
 import { ic, navigate } from './app.js';
-import { html, raw, esc, api, apiDownload, dropPictures, AuthError, fmtNum, plural, fmtDate, ago, toast, confirmModal, updatesOn, setUpdates, checkUpdate } from './lib.js';
+import { html, raw, esc, api, apiDownload, dropPictures, AuthError, fmtNum, plural, fmtDate, ago, toast, confirmModal, updatesOn, setUpdates, checkUpdate, morph } from './lib.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -15,20 +15,21 @@ const why = (e) => e.message || tr('Something went wrong');
 /** Loads one block; if it fails the rest of the page still works and that block says so. */
 const load = async (path) => { try { return await api(path); } catch (e) { if (e instanceof AuthError) throw e; return { failed: why(e) }; } };
 
-/** Runs a button action once at a time, always re-enables the button and never swallows a failure. */
-async function act(btn, fn) {
-  if (btn.disabled) return;
+/** Runs a button action once at a time, always re-enables the button and never swallows a failure.
+ * With `done` the button spins and then says it (for saving). Resolves true when it worked. */
+async function act(btn, fn, done) {
+  if (btn.disabled) return false;
   btn.disabled = true;
-  try { await fn(); }
-  catch (e) { if (!(e instanceof AuthError)) toast(why(e)); }
+  try { await (done ? morph(btn, fn, done) : fn()); return true; }
+  catch (e) { if (!(e instanceof AuthError)) toast(why(e)); return false; }
   finally { btn.disabled = false; }
 }
 
 const bad = (what, msg) => html`<div class="warn" role="alert"><div><b>${tr('{what} failed to load.', { what: tr(what) })}</b><div>${msg}</div></div><button class="btn ghost" type="button" data-reload>${tr('Try again')}</button></div>`;
 
-const CARD_IC = { 'tokens-card': 'key', 'nd-card': 'navidrome', 'img-card': 'image', 'imp-card': 'inbox', 'dup-card': 'copy', 'bk-card': 'box', 'view-card': 'palette', 'upd-card': 'refresh', 'users-card': 'users', 'acc-card': 'user' };
+const CARD_IC = { 'tokens-card': 'key', 'nd-card': 'navidrome', 'img-card': 'image', 'imp-card': 'inbox', 'dup-card': 'copy', 'bk-card': 'box', 'view-card': 'palette', 'upd-card': 'refresh', 'apps-card': 'music', 'users-card': 'users', 'acc-card': 'user' };
 /** The parts of the page: [section, card id, title], per group. */
-const GROUPS = [['app', 'General', [['display', 'view-card', 'Display'], ['updates', 'upd-card', 'Updates']]], ['connect', 'Connect', [['keys', 'tokens-card', 'API keys'], ['navidrome', 'nd-card', 'Navidrome']]],
+const GROUPS = [['app', 'General', [['display', 'view-card', 'Display'], ['apps', 'apps-card', 'Apps'], ['updates', 'upd-card', 'Updates']]], ['connect', 'Connect', [['keys', 'tokens-card', 'API keys'], ['navidrome', 'nd-card', 'Navidrome']]],
   ['data', 'Data', [['pictures', 'img-card', 'Pictures'], ['import', 'imp-card', 'Import'], ['duplicates', 'dup-card', 'Duplicates'], ['backup', 'bk-card', 'Backup']]],
   ['access', 'Access', [['account', 'acc-card', 'Account'], ['users', 'users-card', 'Users']]]];
 const SEC_OF = Object.fromEntries(GROUPS.flatMap(([, , xs]) => xs.map(([s, c]) => [c, s])));
@@ -44,15 +45,22 @@ const card = (id, title, intro, body, badge = '') => html`<section class="sec ca
 const srow = (title, control, note = '') => html`<div class="srow"><div><h4>${tr(title)}</h4>${note ? html`<p>${tr(note)}</p>` : ''}</div>${control}</div>`;
 /** A file picker that looks like a button; the chosen file name replaces the label. */
 const filePick = (attrs, label) => html`<label class="btn ghost filebtn"><input class="vh" type="file" name="file" ${raw(attrs)}>${ic('clip')}<span data-fname>${tr(label)}</span></label>`;
+/** One app from the history with the name it is shown as. */
+function appRow(a) {
+  const now = shownApp(a.name), same = now === a.name;
+  const opts = [...new Map([...KNOWN, ...(same ? [] : [now])].filter((n) => n.toLowerCase() !== a.name.toLowerCase()).map((n) => [n.toLowerCase(), n])).values()];
+  return srow(a.name, html`<select class="field" data-app="${a.name}" aria-label="${tr('Show {app} as', { app: a.name })}"><option value="">${tr('Its own name')}</option>${opts.map((n) => html`<option value="${n}" ${n === now ? 'selected' : ''}>${n}</option>`)}</select>`, plural(a.count, 'listen', 'listens'));
+}
 const group = (id, title, cards) => html`<section class="sgroup" id="${id}" data-g="${id}" aria-labelledby="${id}-h"><h2 class="grp" id="${id}-h">${tr(title)}</h2><div class="sgrid">${cards}</div></section>`;
 
 export async function settingsPage(win = false) {
-  const [tokens, importers, nd, img, me] = await Promise.all([load('tokens'), load('importers'), load('navidrome'), load('images'), load('me')]);
+  const [tokens, importers, nd, img, me, apps] = await Promise.all([load('tokens'), load('importers'), load('navidrome'), load('images'), load('me'), load('apps')]);
   const people = me.admin ? await load('users') : null;
   const url = location.origin + '/apis/listenbrainz/1';
   const imp = Array.isArray(importers) ? importers : [];
   lay = win ? 'side' : layout();
-  const groups = GROUPS.map(([g, label, xs]) => [g, label, xs.filter(([sec]) => sec !== 'users' || people)]);
+  const showUpdates = Boolean(me.admin && me.updates !== false);
+  const groups = GROUPS.map(([g, label, xs]) => [g, label, xs.filter(([sec]) => (sec !== 'users' || people) && (sec !== 'updates' || showUpdates))]);
   if (!groups.some(([, , xs]) => xs.some(([sec]) => sec === cur))) cur = 'display';
   return { title: tr('Settings'), body: html`<div class="sset l-${lay}${win ? ' win' : ''}"><h1 class="ttl">${tr('Settings')}</h1>
     <div class="stabs" role="tablist" aria-label="${tr('Settings')}"><i class="sbar" aria-hidden="true"></i>${groups.map(([g, label, xs]) => html`<button type="button" role="tab" data-sg="${g}" data-first="${xs[0][0]}">${tr(label)}</button>`)}</div>
@@ -67,11 +75,13 @@ export async function settingsPage(win = false) {
       ${srow('Numbers', html`<div data-pref="playtrail-nums">${seg([['dot', '1.044'], ['comma', '1,044'], ['none', '1044']], NUMS, { attr: 'data-v', label: tr('Numbers') })}</div>`)}
       ${srow('Picture banner', html`<button type="button" role="switch" class="tgl" id="banner" aria-checked="${String(banner() === 'on')}" aria-label="${tr('Picture banner')}"><i></i></button>`, 'A large cover or artist photo on artist and album pages.')}
       ${srow('Settings layout', html`<div id="slayout">${seg(LAYOUTS.map(([k, l]) => [k, tr(l)]), layout(), { attr: 'data-slay', label: tr('Settings layout') })}</div>`, 'How this page is laid out.')}
-      ${srow('App logos', html`<div id="logos">${seg(LOGOS, logoMode(), { attr: 'data-logo', label: tr('App logos') })}</div>`, 'How the app logos in your history look.')}
-      ${srow('Apps in your history', html`<div id="appmode">${seg(MODES, appMode(), { attr: 'data-appmode', label: tr('Show apps as') })}</div>`, 'Shown as an icon, a name or both.')}
       <div class="sub"><h4>${tr('Theme')}</h4><p>${tr('Every theme has a light and a dark side.')}</p><div class="sws" id="pals">${PALETTES.map(swatch)}</div></div>`)}
-    ${card('upd-card', 'Updates', '', html`${srow('Check for updates', html`<button type="button" role="switch" class="tgl" id="upd" aria-checked="${String(updatesOn())}" aria-label="${tr('Check for updates')}"><i></i></button>`, 'Your server asks GitHub every few hours whether a newer Playtrail is out.')}
-      <div class="srow"><p class="updstate" id="updstate" aria-live="polite"></p><button type="button" class="btn ghost" id="updnow">${ic('refresh')}${tr('Check now')}</button></div>`)}`)}
+    ${card('apps-card', 'Apps', '', html`${srow('App logos', html`<div id="logos">${seg(LOGOS, logoMode(), { attr: 'data-logo', label: tr('App logos') })}</div>`, 'How the app logos in your history look.')}
+      ${srow('Apps in your history', html`<div id="appmode">${seg(MODES, appMode(), { attr: 'data-appmode', label: tr('Show apps as') })}</div>`, 'Shown as an icon, a name or both.')}
+      <div class="sub"><h4>${tr('Names')}</h4><p>${tr('Show an app under another name, for example history from Last.fm as Tidal. Only how it looks changes; your listens stay the same.')}</p></div>
+      ${apps.failed ? bad('Apps', apps.failed) : apps.length ? html`<div id="appnames">${apps.map(appRow)}</div>` : html`<p class="empty">${tr('No apps in your history yet.')}</p>`}`)}
+    ${showUpdates ? card('upd-card', 'Updates', '', html`${srow('Check for updates', html`<button type="button" role="switch" class="tgl" id="upd" aria-checked="${String(updatesOn())}" aria-label="${tr('Check for updates')}"><i></i></button>`, 'Your server asks GitHub every few hours whether a newer Playtrail is out.')}
+      <div class="srow"><p class="updstate" id="updstate" aria-live="polite"></p><button type="button" class="btn ghost" id="updnow">${ic('refresh')}${tr('Check now')}</button></div>`) : ''}`)}
     ${group('connect', 'Connect', html`
     ${card('tokens-card', 'API keys', html`${tr('Use a key to send what you listen to to Playtrail (for example with multi-scrobbler). Address:')} <span class="code">${url}</span>`, Array.isArray(tokens) ? html`
       <div class="list" id="tokens">${tokenRows(tokens)}</div>
@@ -146,8 +156,8 @@ export async function settingsPage(win = false) {
       e.preventDefault(); const f = e.target;
       act(f.querySelector('button[type=submit]'), async () => {
         await api('navidrome', { method: 'POST', body: { url: f.url.value, user: f.user.value, password: f.password.value } });
-        f.password.value = ''; toast(tr('Connected to Navidrome')); refresh();
-      });
+        f.password.value = '';
+      }, tr('Saved')).then((ok) => { if (ok) { toast(tr('Connected to Navidrome')); refresh(); } });
     });
     $('#imgretry')?.addEventListener('click', (e) => act(e.currentTarget, async () => {
       const r = await api('images/retry', { method: 'POST', body: {} }); $('#imgstate').textContent = imgText(r); toast(tr('Searching again'));
@@ -186,6 +196,10 @@ export async function settingsPage(win = false) {
       const b = e.target.closest('[data-appmode]'); if (!b || b.classList.contains('on')) return;
       setAppMode(b.dataset.appmode); activate(b.closest('.seg'), b); toast(tr('Saved'));
     });
+    $('#appnames')?.addEventListener('change', (e) => {
+      const sel = e.target.closest('[data-app]'); if (!sel) return;
+      setAppName(sel.dataset.app, sel.value); toast(tr('Saved'));
+    });
     $('#logos')?.addEventListener('click', (e) => {
       const b = e.target.closest('[data-logo]'); if (!b || b.classList.contains('on')) return;
       setLogoMode(b.dataset.logo); activate(b.closest('.seg'), b); toast(tr('Saved'));
@@ -220,7 +234,7 @@ export async function settingsPage(win = false) {
       act(f.querySelector('button'), async () => {
         await api('password', { method: 'POST', body: { current: f.current.value, password: f.password.value } });
         f.reset(); toast(tr('Password changed'));
-      });
+      }, tr('Saved'));
     });
     $('#logout')?.addEventListener('click', (e) => act(e.currentTarget, async () => { await api('logout', { method: 'POST', body: {} }); await dropPictures(); location.assign('/'); }));
   } };

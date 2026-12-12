@@ -1,6 +1,6 @@
 // "Your year": the year as a full-screen story of slides, ending in a picture to share.
 import { html, raw, api, fmtNum, plural, sleeve, avatar, announce, toast, hourLabel } from './lib.js';
-import { appTag } from './apps.js';
+import { appTag, mergeApps } from './apps.js';
 import { shareCard } from './wrapcard.js';
 import { tr, LOC } from './i18n.js';
 
@@ -29,7 +29,7 @@ function slides(d, w) {
   const S = [], add = (img, body, label) => S.push({ img, body, label });
   const [ar, tk, al] = [d.artists[0], d.tracks[0], d.albums[0]];
   const mins = Math.round(d.seconds / 60), days = d.seconds / 86400;
-  const who = persona(w.hours), topApp = w.apps[0];
+  const who = persona(w.hours), apps = mergeApps(w.apps), topApp = apps[0];
   add(al?.image, html`<p class="k">Playtrail</p><h2 class="big">${tr('Your {y}', { y: d.year })}</h2><p class="sub">${tr('A year of music, in a few taps.')}</p><p class="hint">${tr('Tap right for next, left for back')}</p>`, tr('Intro'));
   add(ar?.image, html`<p class="k">${tr('You listened to')}</p><h2 class="big num"><span data-to="${mins}">${fmtNum(mins)}</span></h2><p class="sub">${tr('minutes of music')}${days >= 1 ? html`. ${tr('That is')} <b>${plural(Math.floor(days), 'day', 'days')}</b> ${tr('non-stop')}.` : '.'}</p><p class="fine">${tr('{a} on {b}', { a: plural(d.total, 'listen', 'listens'), b: plural(d.activeDays, 'day', 'days') })}</p>`, tr('Listening time'));
   if (ar) add(ar.image, html`<p class="k">${tr('Your artist of the year')}</p>${hero(ar, 'artist')}<h2 class="name">${ar.title}</h2><p class="sub">${plural(ar.count, 'play', 'plays')}, ${tr('{p}% of everything you heard', { p: pct(ar.count, d.total) })}</p>`, tr('Artist of the year'));
@@ -46,8 +46,8 @@ function slides(d, w) {
     add(d.albums[1]?.image || al?.image, html`<p class="k">${tr('Your listening age')}</p><h2 class="name">${tr('Still looking it up')}</h2><p class="sub">${tr('Playtrail is looking up the release years of your music. The year is known for {p}% of what you heard this year.', { p: w.ageShare || 0 })}</p><p class="fine">${tr('Check back in a while')}</p>`, tr('Listening age'));
   }
   if (topApp) {
-    const all = w.apps.reduce((a, b) => a + b.count, 0);
-    add(al?.image, html`<p class="k">${tr('Where you listened')}</p><h2 class="name">${tr('Mostly on {app}', { app: topApp.name })}</h2><ul class="wr-apps">${w.apps.slice(0, 5).map((a, i) => html`<li style="--i:${i}"><span class="l">${appTag(a.name, 'both', false)}</span><span class="pc num">${pct(a.count, all)}%</span><span class="bar" style="--w:${pct(a.count, all)}%"></span></li>`)}</ul>`, tr('Apps'));
+    const all = apps.reduce((a, b) => a + b.count, 0);
+    add(al?.image, html`<p class="k">${tr('Where you listened')}</p><h2 class="name">${tr('Mostly on {app}', { app: topApp.name })}</h2><ul class="wr-apps">${apps.slice(0, 5).map((a, i) => html`<li style="--i:${i}"><span class="l">${appTag(a.name)}</span><span class="pc num">${pct(a.count, all)}%</span><span class="bar" style="--w:${pct(a.count, all)}%"></span></li>`)}</ul>`, tr('Apps'));
   }
   const sum = d.summer?.[0];
   if (sum) add(sum.image, html`<p class="k">${tr('Your summer hit')}</p>${hero(sum, 'track')}<h2 class="name">${sum.title}</h2><p class="sub">${sum.sub}</p><p class="fine">${plural(sum.count, 'play', 'plays')} ${tr('in June, July and August')}</p>`, tr('Summer hit'));

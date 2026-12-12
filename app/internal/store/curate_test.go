@@ -316,3 +316,63 @@ func TestListSortedEscapesWildcardsAndSortsAccentsWithTheirLetter(t *testing.T) 
 		}
 	}
 }
+
+func TestRenameArtistKeepsOldSpellingAndRefusesTakenNames(t *testing.T) {
+	st := open(t)
+	add(t, st, "beyonce", "Halo", 100)
+	add(t, st, "Adele", "Hello", 200)
+	ids := map[string]int64{}
+	rows, _ := st.ListSorted("artist", "", "plays", 10, 0)
+	for _, r := range rows {
+		ids[r.Title] = r.ID
+	}
+	if err := st.Rename("artist", ids["beyonce"], "  Beyoncé "); err != nil {
+		t.Fatal(err)
+	}
+	add(t, st, "beyonce", "Crazy in Love", 300) // the old spelling still lands on the renamed artist
+	add(t, st, "Beyoncé", "Single Ladies", 400)
+	if got := countsByArtist(t, st); len(got) != 2 || got["Beyoncé"] != 3 {
+		t.Fatalf("after rename: %v", got)
+	}
+	if err := st.Rename("artist", ids["beyonce"], "adele"); err == nil {
+		t.Fatal("renaming to another artist's name must fail")
+	}
+	if err := st.Rename("artist", ids["Adele"], "ADELE"); err != nil {
+		t.Fatalf("changing only the capitals must work: %v", err)
+	}
+	if err := st.Rename("artist", ids["Adele"], "   "); err == nil {
+		t.Fatal("an empty name must fail")
+	}
+}
+
+func TestRenameAlbumAndTrack(t *testing.T) {
+	st := open(t)
+	add(t, st, "Adele", "Helo", 100)
+	add(t, st, "Adele", "Rolling", 200)
+	tracks := map[string]int64{}
+	rows, _ := st.ListSorted("track", "", "plays", 10, 0)
+	for _, r := range rows {
+		tracks[r.Title] = r.ID
+	}
+	if err := st.Rename("track", tracks["Helo"], "Hello"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Rename("track", tracks["Rolling"], "hello"); err == nil {
+		t.Fatal("two tracks on one album with the same name must fail")
+	}
+	add(t, st, "Adele", "Helo", 300) // the old spelling still counts for the renamed track
+	rows, _ = st.ListSorted("track", "", "plays", 10, 0)
+	if len(rows) != 2 || rows[0].Title != "Hello" || rows[0].Count != 2 {
+		t.Fatalf("tracks after rename: %+v", rows)
+	}
+	albums, _ := st.ListSorted("album", "", "plays", 10, 0)
+	if err := st.Rename("album", albums[0].ID, "25"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := st.ListSorted("album", "", "plays", 10, 0); got[0].Title != "25" {
+		t.Fatalf("album after rename: %+v", got)
+	}
+	if err := st.Rename("listen", 1, "x"); err == nil {
+		t.Fatal("unknown kind must fail")
+	}
+}

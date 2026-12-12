@@ -28,6 +28,7 @@ type Config struct {
 	TrustedProxies              []*net.IPNet    // CIDRs whose X-Forwarded-For / X-Forwarded-Proto headers are trusted
 	AllowPrivateNavidrome       bool            // allow RFC1918 LAN addresses for Subsonic/Navidrome
 	AllowLocalNavidrome         bool            // allow loopback addresses for Subsonic/Navidrome (dev/testing)
+	DisableUpdates              bool            // disable outbound GitHub update checks
 }
 
 func env(k, def string) string {
@@ -112,6 +113,7 @@ func LoadConfig() (Config, error) {
 		TrustedProxies:        proxies,
 		AllowPrivateNavidrome: envBool("PLAYTRAIL_ALLOW_PRIVATE_NAVIDROME", true),
 		AllowLocalNavidrome:   envBool("PLAYTRAIL_ALLOW_LOCAL_NAVIDROME", false),
+		DisableUpdates:        envBool("PLAYTRAIL_DISABLE_UPDATES", false),
 		ImageSrc: map[string]bool{
 			"caa":         !envBool("PLAYTRAIL_DISABLE_COVER_ART_ARCHIVE", false),
 			"deezer":      !envBool("PLAYTRAIL_DISABLE_DEEZER", false),

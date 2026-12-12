@@ -131,7 +131,27 @@ function restack(box) {
   });
 }
 /** Short status message at the bottom of the screen; several stack, and hovering spreads them out. */
-export function toast(msg) {
+const CHECK = '<svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+/** A save button that spins while `fn` runs, then shows a check and `done` for a moment. Returns what `fn` returns. */
+export async function morph(btn, fn, done) {
+  if (!btn) return fn();
+  const was = btn.innerHTML;
+  btn.style.minWidth = btn.offsetWidth + 'px'; // the label changes, the button must not jump
+  btn.classList.add('busy'); btn.setAttribute('aria-busy', 'true');
+  try {
+    const r = await fn();
+    btn.classList.remove('busy');
+    btn.innerHTML = CHECK + esc(done); btn.classList.add('done');
+    await new Promise((ok) => setTimeout(ok, 800));
+    return r;
+  } finally {
+    btn.classList.remove('busy', 'done'); btn.removeAttribute('aria-busy');
+    btn.innerHTML = was; btn.style.minWidth = '';
+  }
+}
+
+/** A short message at the bottom. `action` ([label, fn]) adds a button; `onDrop` runs once when the toast goes away. */
+export function toast(msg, { action, onDrop } = {}) {
   const host = document.querySelector('dialog.swin[open]') || document.body; // above the settings window, which sits in the top layer
   let box = host.querySelector(':scope > .toasts');
   if (!box) {
@@ -144,6 +164,12 @@ export function toast(msg) {
   el.className = 'toast';
   el.setAttribute('role', 'status');
   el.textContent = msg;
+  el.onDrop = onDrop;
+  if (action) {
+    const b = Object.assign(document.createElement('button'), { type: 'button', className: 'tact', textContent: action[0] });
+    b.addEventListener('click', (e) => { e.stopPropagation(); el.onDrop = null; action[1](); drop(el, box); }); // the toast's own click would only close it
+    el.append(b);
+  }
   el.addEventListener('click', () => drop(el, box)); // no need to wait for it
   box.append(el);
   live(box).slice(0, -TOAST_MAX).forEach((t) => drop(t, box)); // no hidden pile under the stack
@@ -154,6 +180,7 @@ const live = (box) => [...box.children].filter((t) => !t.classList.contains('out
 function arm(t, box, ms) { clearTimeout(t.timer); t.left = ms; t.since = Date.now(); if (!box.matches(':hover')) t.timer = setTimeout(() => drop(t, box), ms); }
 function drop(t, box) {
   clearTimeout(t.timer); t.classList.add('out'); restack(box);
+  const done = t.onDrop; t.onDrop = null; done?.();
   setTimeout(() => { t.remove(); if (!box.children.length) box.remove(); }, 250);
 }
 

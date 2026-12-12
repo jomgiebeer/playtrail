@@ -64,7 +64,7 @@ func (s *Server) routesAPI(mux *http.ServeMux) {
 			name = s.username()
 		}
 		jsonOK(w, map[string]any{"authed": authed, "gate": s.Cfg.LoginGate, "username": name,
-			"admin": authed && s.isAdmin(), "multi": s.hub != nil && s.hub.multi(), "version": Version})
+			"admin": authed && s.isAdmin(), "multi": s.hub != nil && s.hub.multi(), "updates": !s.Cfg.DisableUpdates, "version": Version})
 	})
 	mux.HandleFunc("POST /api/v1/login", s.handleLogin)
 	mux.HandleFunc("POST /api/v1/logout", s.handleLogout)
@@ -90,6 +90,9 @@ func (s *Server) routesAPI(mux *http.ServeMux) {
 	r("history", s.apiHistory)
 	r("monthly", s.apiMonthly)
 	r("heatmap", s.apiHeatmap)
+	r("apps", func(w http.ResponseWriter, _ *http.Request) {
+		s.cachedJSON(w, "apps", func() (any, error) { return s.St.Clients() })
+	})
 	r("artists", s.apiList("artist"))
 	r("albums", s.apiList("album"))
 	r("tracks", s.apiList("track"))

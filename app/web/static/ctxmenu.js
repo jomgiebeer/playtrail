@@ -1,4 +1,4 @@
-// Right-click menu on albums, artists and tracks: open, new tab, search on Spotify/Tidal, copy, delete a listen.
+// Right-click menu on albums, artists and tracks: open, new tab, copy, delete a listen.
 // Shift + right-click, text inputs and selected text keep the browser's own menu.
 import { html, toast } from './lib.js';
 import { tr } from './i18n.js';
@@ -20,15 +20,10 @@ async function copy(text) {
 /** The menu items for one link; each is [label, action] or '-' for a line. */
 function itemsFor(a) {
   const row = a.closest('.row, .tile') || a, title = row.querySelector('.t')?.textContent.trim() || '';
-  const sub = row.querySelector('.s')?.textContent.trim() || '', artist = a.matches('[href^="/artist/"]');
-  const q = encodeURIComponent(`${artist ? '' : sub.split(/,| · /)[0]} ${title}`.trim());
   const del = row.querySelector('[data-del]'), key = row.dataset.listen;
   return [
     [tr('Open'), () => a.click(), false, 'open'],
     [tr('Open in new tab'), () => open(a.href, '_blank', 'noopener'), false, 'newtab'],
-    '-',
-    [tr('Search on Spotify'), () => open(`https://open.spotify.com/search/${q}`, '_blank', 'noopener'), false, 'spotify'],
-    [tr('Search on Tidal'), () => open(`https://tidal.com/search?q=${q}`, '_blank', 'noopener'), false, 'tidal'],
     '-',
     [tr('Copy name'), () => copy(title).then(() => toast(tr('Name copied')), () => toast(tr('Copying failed'))), false, 'copy'],
     [tr('Copy link'), () => copy(a.href).then(() => toast(tr('Link copied')), () => toast(tr('Copying failed'))), false, 'link'],

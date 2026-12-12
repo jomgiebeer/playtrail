@@ -3,6 +3,8 @@ package server
 import (
 	"net/http"
 	"net/http/httptest"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -29,8 +31,11 @@ func TestNewer(t *testing.T) {
 }
 
 func TestLatestReleaseNow(t *testing.T) {
+	var hits atomic.Int32
 	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`{"tag_name":"v9.9.9","html_url":"https://github.com/x"}`))
+		hits.Add(1)
+		time.Sleep(25 * time.Millisecond)
+		w.Write([]byte(`{"tag_name":"v9.9.9","html_url":"https://github.com/other/repo"}`))
 	}))
 	defer gh.Close()
 	old := releasesURL
@@ -40,18 +45,29 @@ func TestLatestReleaseNow(t *testing.T) {
 	req := httptest.NewRequest("GET", "/api/v1/update", nil)
 	set := func(tag string, age time.Duration) {
 		latestRel.Lock()
-		latestRel.tag, latestRel.url, latestRel.at = tag, "https://github.com/x", time.Now().Add(-age)
+		latestRel.tag, latestRel.url, latestRel.at = tag, "https://github.com/limcrfudeag51/playtrail/releases", time.Now().Add(-age)
 		latestRel.Unlock()
 	}
-	check := func(now bool, want string) {
+	check := func(now bool, wantTag, wantURL string) {
 		t.Helper()
-		if tag, _, err := s.latestRelease(req, now); err != nil || tag != want {
-			t.Fatalf("now=%v: got %q, %v; want %q", now, tag, err, want)
+		tag, link, err := s.latestRelease(req, now)
+		if err != nil || tag != wantTag || link != wantURL {
+			t.Fatalf("now=%v: got (%q, %q, %v); want (%q, %q)", now, tag, link, err, wantTag, wantURL)
 		}
 	}
 	set("v1.0.0", 2*time.Minute)
-	check(false, "v1.0.0") // within 6 hours: the saved answer
-	check(true, "v9.9.9")  // "check now" asks GitHub again
+	check(false, "v1.0.0", "https://github.com/limcrfudeag51/playtrail/releases") // within 6 hours: the saved answer
+	// Concurrent ?now requests coalesce into one upstream call and rewrite non-Playtrail URLs.
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			check(true, "v9.9.9", "https://github.com/limcrfudeag51/playtrail/releases")
+		})
+	}
+	wg.Wait()
+	if n := hits.Load(); n != 1 {
+		t.Fatalf("concurrent fetches hit GitHub %d times, want 1", n)
+	}
 	set("v1.0.0", 10*time.Second)
-	check(true, "v1.0.0") // but not more than once a minute
+	check(true, "v1.0.0", "https://github.com/limcrfudeag51/playtrail/releases") // but not more than once a minute
 }

@@ -149,7 +149,7 @@ func (s *Server) mergeAlbum(w http.ResponseWriter, r *http.Request) {
 	fromID := pathID(r)
 	oldImg := s.St.Image("album", fromID)
 	if err := s.St.MergeAlbums(fromID, in.Into); err != nil {
-		jsonErr(w, 400, err.Error())
+		s.curateErr(w, "merge albums", err)
 		return
 	}
 	if oldImg != "" && s.Art != nil {

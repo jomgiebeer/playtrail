@@ -7,7 +7,7 @@ import { REAL } from './logos.js';
 export const ICONS = {
   spotify: '<circle cx="12" cy="12" r="9.5"/><path d="M6.6 9.8Q12 8 17.6 10.7M7.4 12.9Q11.9 11.6 16.4 13.7M8.2 15.8Q11.7 14.9 15.1 16.4"/>',
   tidal: '<path d="M6 6.3 8.7 9 6 11.7 3.3 9zM12 6.3 14.7 9 12 11.7 9.3 9zM18 6.3 20.7 9 18 11.7 15.3 9zM12 12.3 14.7 15 12 17.7 9.3 15z"/>',
-  arpeggi: '<circle cx="6" cy="18" r="2"/><circle cx="12" cy="14" r="2"/><circle cx="18" cy="10" r="2"/><path d="M8 18V8M14 14V5M20 10V3"/>',
+  arpeggi: '<rect x="3" y="3" width="18" height="18" rx="5.5"/><circle cx="10.6" cy="15.4" r="2.6"/><path d="M13.2 15.4V7h3.6v2.7h-3.6"/>',
   sonora: '<path d="M4 10.5v3M8 7.5v9M12 4.5v15M16 7.5v9M20 10.5v3"/>',
   navidrome: '<circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="1.6"/><path d="M12 5.5a6.5 6.5 0 0 1 6.5 6.5M12 8.6a3.4 3.4 0 0 1 3.4 3.4M5.5 12a6.5 6.5 0 0 0 6.5 6.5"/>',
   'apple music': '<rect x="3" y="3" width="18" height="18" rx="5"/><path d="M10.2 15.8V8l6-1.4v7.6"/><circle cx="8.6" cy="15.8" r="1.6"/><circle cx="14.6" cy="14.2" r="1.6"/>',
@@ -36,13 +36,46 @@ export function setLogoMode(m) { try { if (m === 'real') localStorage.setItem(LK
 /** An app's logo: our drawing (a note for unknown apps), or with real the app's own file when we have one. */
 export function logo(name, cls = 'i ap', real = false) {
   const k = (name || '').toLowerCase();
-  if (real && REAL[k]) return `<img class="${cls} real" src="/logos/${REAL[k]}" alt="" decoding="async">`;
-  return `<svg class="${cls}" aria-hidden="true" viewBox="0 0 24 24">${ICONS[k] || OTHER}</svg>`;
+  if (real && Object.hasOwn(REAL, k)) return `<img class="${cls} real" src="/logos/${REAL[k]}" alt="" decoding="async">`;
+  return `<svg class="${cls}" aria-hidden="true" viewBox="0 0 24 24">${Object.hasOwn(ICONS, k) ? ICONS[k] : OTHER}</svg>`;
+}
+
+/** How each app is spelled when we know it: the names offered in Settings → Apps. */
+export const KNOWN = ['Spotify', 'Tidal', 'Arpeggi', 'Sonora', 'Navidrome', 'Apple Music', 'Deezer', 'YouTube', 'YouTube Music', 'SoundCloud', 'Bandcamp', 'Last.fm', 'ListenBrainz'];
+const NKEY = 'playtrail-app-names';
+/** Settings → Apps: show an app under another name (lower-case name -> shown name). Only the look changes. */
+let names = (() => {
+  const out = Object.create(null);
+  try {
+    const m = JSON.parse(localStorage.getItem(NKEY) || '{}');
+    if (m && typeof m === 'object') for (const [k, v] of Object.entries(m)) if (typeof v === 'string' && v) out[k] = v;
+  } catch { /* storage blocked or corrupt */ }
+  return out;
+})();
+export const shownApp = (c) => {
+  if (!c) return c;
+  const k = c.toLowerCase();
+  return Object.hasOwn(names, k) ? names[k] : c;
+};
+export function setAppName(from, to) {
+  const k = from.toLowerCase();
+  const next = Object.create(null);
+  for (const [x, v] of Object.entries(names)) if (x !== k) next[x] = v;
+  if (to && to.toLowerCase() !== k) next[k] = to;
+  names = next;
+  try { if (Object.keys(names).length) localStorage.setItem(NKEY, JSON.stringify(names)); else localStorage.removeItem(NKEY); } catch { /* storage blocked: only this page */ }
+}
+/** An apps list ({name, count}, most used first) with renamed apps added together. */
+export function mergeApps(apps) {
+  const by = new Map();
+  for (const a of apps) { const n = shownApp(a.name), k = n.toLowerCase(); by.set(k, { name: by.get(k)?.name || n, count: (by.get(k)?.count || 0) + a.count }); }
+  return [...by.values()].sort((a, b) => b.count - a.count);
 }
 
 /** The app label for a listen; empty client stays empty. The name stays readable for screen readers in icon mode. */
 export function appTag(client, mode = appMode(), real = logoMode() === 'real') {
   if (!client) return '';
+  client = shownApp(client);
   const svg = logo(client, 'i ap', real); // the real logos are a choice for the history only
   if (mode === 'name') return html`${client}`;
   return html`<span class="app">${raw(svg)}${mode === 'icon' ? html`<span class="sr-only">${client}</span>` : html`<span>${client}</span>`}</span>`;

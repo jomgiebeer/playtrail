@@ -92,3 +92,60 @@ func TestNavidromePublicNeedsHTTPS(t *testing.T) {
 		}
 	}
 }
+
+func TestLoginRequiresCSRFHeader(t *testing.T) {
+	e := newEnv(t)
+	// Without X-Playtrail header: refused before touching rate limit or setting a cookie.
+	for i := 0; i < 12; i++ {
+		rr := e.do("POST", "/api/v1/login", strings.NewReader(`{"password":"test-password"}`), map[string]string{"Content-Type": "text/plain"})
+		if rr.Code != 403 {
+			t.Fatalf("attempt %d without X-Playtrail: got %d, want 403", i, rr.Code)
+		}
+		if len(rr.Result().Cookies()) != 0 {
+			t.Fatal("cookie set without X-Playtrail header")
+		}
+	}
+	// Legitimate login with X-Playtrail still works (rate limit was not burned by cross-site probes).
+	rr := e.do("POST", "/api/v1/login", strings.NewReader(`{"password":"test-password"}`), map[string]string{"X-Playtrail": "1"})
+	if rr.Code != 200 {
+		t.Fatalf("valid login after CSRF rejections: got %d (%s), want 200", rr.Code, rr.Body.String())
+	}
+}
+
+func TestUpdateAdminOnlyAndDisableFlag(t *testing.T) {
+	dir := t.TempDir()
+	h := newHub(t, dir)
+	defer h.Close()
+	_, _, admin := call(h, "POST", "/api/v1/login", `{"password":"main-password"}`, "", "")
+	if code, b, _ := call(h, "POST", "/api/v1/users", `{"name":"bob","password":"bob-secret-123"}`, admin, ""); code != 200 {
+		t.Fatalf("add user: %d %s", code, b)
+	}
+	_, _, bob := call(h, "POST", "/api/v1/login", `{"username":"bob","password":"bob-secret-123"}`, "", "")
+	if code, _, _ := call(h, "GET", "/api/v1/update", "", bob, ""); code != 403 {
+		t.Fatalf("non-admin GET /api/v1/update: got %d, want 403", code)
+	}
+	h.main.srv.Cfg.DisableUpdates = true
+	if code, _, _ := call(h, "GET", "/api/v1/update", "", admin, ""); code != 404 {
+		t.Fatalf("disabled GET /api/v1/update: got %d, want 404", code)
+	}
+	if _, body, _ := call(h, "GET", "/api/v1/me", "", admin, ""); !strings.Contains(body, `"updates":false`) {
+		t.Fatalf("GET /api/v1/me should report updates:false when disabled, got %s", body)
+	}
+}
+
+func TestRenameHidesInternalDBErrors(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	rr := e.do("POST", "/api/v1/artists/1/rename", strings.NewReader(`{"name":""}`), map[string]string{"X-Playtrail": "1"})
+	if rr.Code != 400 || !strings.Contains(rr.Body.String(), "1 to 120") {
+		t.Fatalf("empty name: got %d %s", rr.Code, rr.Body.String())
+	}
+	// Trigger an unexpected SQLite error inside Rename (while keeping sessions working) and verify raw DB details are not returned.
+	if _, err := e.st.DB.Exec(`PRAGMA foreign_keys=OFF; DROP TABLE artists`); err != nil {
+		t.Fatal(err)
+	}
+	rr = e.do("POST", "/api/v1/artists/1/rename", strings.NewReader(`{"name":"Valid Name"}`), map[string]string{"X-Playtrail": "1"})
+	if rr.Code != 500 || !strings.Contains(rr.Body.String(), "Saving failed") || strings.Contains(rr.Body.String(), "no such table") {
+		t.Fatalf("db error leaked: got %d %s", rr.Code, rr.Body.String())
+	}
+}

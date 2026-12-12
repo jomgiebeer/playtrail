@@ -1,13 +1,26 @@
 package server
 
 import (
+	"errors"
 	"io"
 	"mime"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"playtrail/internal/store"
 )
+
+func (s *Server) curateErr(w http.ResponseWriter, what string, err error) {
+	var ue store.UserError
+	if errors.As(err, &ue) {
+		jsonErr(w, 400, ue.Error())
+		return
+	}
+	s.Log.Error(what, "err", err)
+	jsonErr(w, 500, "Saving failed")
+}
 
 const maxUpload = 12 << 20
 
@@ -109,7 +122,7 @@ func (s *Server) mergeArtist(w http.ResponseWriter, r *http.Request) {
 	fromID := pathID(r)
 	oldImg := s.St.Image("artist", fromID)
 	if err := s.St.MergeArtists(fromID, in.Into); err != nil {
-		jsonErr(w, 400, err.Error())
+		s.curateErr(w, "merge artists", err)
 		return
 	}
 	if oldImg != "" && s.Art != nil {
@@ -117,6 +130,24 @@ func (s *Server) mergeArtist(w http.ResponseWriter, r *http.Request) {
 	}
 	s.Changed()
 	jsonOK(w, map[string]any{"ok": true, "into": in.Into})
+}
+
+// rename handles POST /api/v1/{artists,albums,tracks}/{id}/rename.
+func (s *Server) rename(kind string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ Name string }
+		if !decode(w, r, &in) {
+			return
+		}
+		s.RestoreMu.RLock()
+		defer s.RestoreMu.RUnlock()
+		if err := s.St.Rename(kind, pathID(r), in.Name); err != nil {
+			s.curateErr(w, "rename "+kind, err)
+			return
+		}
+		s.Changed()
+		jsonOK(w, map[string]any{"ok": true})
+	}
 }
 
 func (s *Server) splitArtist(w http.ResponseWriter, r *http.Request) {
@@ -129,7 +160,7 @@ func (s *Server) splitArtist(w http.ResponseWriter, r *http.Request) {
 	oldImg := s.St.Image("artist", pathID(r))
 	ids, err := s.St.SplitArtist(pathID(r), in.Names)
 	if err != nil {
-		jsonErr(w, 400, err.Error())
+		s.curateErr(w, "split artist", err)
 		return
 	}
 	if oldImg != "" && s.Art != nil {

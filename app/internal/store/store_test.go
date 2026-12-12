@@ -199,3 +199,16 @@ func TestAllTimeMatchesWindow(t *testing.T) {
 		t.Fatalf("seconds %d (%v), want %d (%v)", all, err, win, err2)
 	}
 }
+
+func TestClientsCountsAppsMostUsedFirst(t *testing.T) {
+	st := open(t)
+	for i, c := range []string{"Last.fm", "Tidal", "Last.fm", ""} {
+		if _, _, err := st.AddListen(Listen{Artists: []string{"A"}, Track: "T", Album: "R", TS: int64(100 + i), Client: c}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := st.Clients()
+	if err != nil || len(got) != 2 || got[0].Name != "Last.fm" || got[0].Count != 2 || got[1].Name != "Tidal" {
+		t.Fatalf("clients: %+v %v", got, err)
+	}
+}

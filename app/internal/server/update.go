@@ -18,11 +18,16 @@ var latestRel struct {
 	sync.Mutex
 	at       time.Time
 	tag, url string
+	done     chan struct{}
 }
 
 // handleUpdate says whether a newer release than this build is out. GitHub is asked at most every 6 hours,
 // or right away with ?now (the "Check now" button), but still not more than once a minute.
 func (s *Server) handleUpdate(w http.ResponseWriter, r *http.Request) {
+	if s.Cfg.DisableUpdates {
+		jsonErr(w, 404, "Update checks are disabled")
+		return
+	}
 	tag, link, err := s.latestRelease(r, r.URL.Query().Has("now"))
 	if err != nil {
 		s.Log.Warn("update check", "err", err)
@@ -33,11 +38,39 @@ func (s *Server) handleUpdate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) latestRelease(r *http.Request, now bool) (string, string, error) {
-	latestRel.Lock()
-	defer latestRel.Unlock()
-	if age := time.Since(latestRel.at); latestRel.tag != "" && (age < time.Minute || !now && age < 6*time.Hour) {
-		return latestRel.tag, latestRel.url, nil
+	var ch chan struct{}
+	for {
+		latestRel.Lock()
+		if age := time.Since(latestRel.at); latestRel.tag != "" && (age < time.Minute || !now && age < 6*time.Hour) {
+			tag, link := latestRel.tag, latestRel.url
+			latestRel.Unlock()
+			return tag, link, nil
+		}
+		if latestRel.done != nil {
+			wait := latestRel.done
+			latestRel.Unlock()
+			select {
+			case <-wait:
+				continue
+			case <-r.Context().Done():
+				return "", "", r.Context().Err()
+			}
+		}
+		ch = make(chan struct{})
+		latestRel.done = ch
+		latestRel.Unlock()
+		break
 	}
+	var fetchedTag, fetchedURL string
+	defer func() {
+		latestRel.Lock()
+		if fetchedTag != "" {
+			latestRel.at, latestRel.tag, latestRel.url = time.Now(), fetchedTag, fetchedURL
+		}
+		latestRel.done = nil
+		close(ch)
+		latestRel.Unlock()
+	}()
 	req, err := http.NewRequestWithContext(r.Context(), "GET", releasesURL, nil)
 	if err != nil {
 		return "", "", err
@@ -58,10 +91,10 @@ func (s *Server) latestRelease(r *http.Request, now bool) (string, string, error
 	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&rel); err != nil {
 		return "", "", err
 	}
-	if !strings.HasPrefix(rel.URL, "https://github.com/") {
-		rel.URL = "https://github.com/limcrfudeag51/playtrail/releases" // only ever link to GitHub
+	if !strings.HasPrefix(rel.URL, "https://github.com/limcrfudeag51/playtrail/") {
+		rel.URL = "https://github.com/limcrfudeag51/playtrail/releases" // only ever link to this repository on GitHub
 	}
-	latestRel.at, latestRel.tag, latestRel.url = time.Now(), rel.Tag, rel.URL
+	fetchedTag, fetchedURL = rel.Tag, rel.URL
 	return rel.Tag, rel.URL, nil
 }
 

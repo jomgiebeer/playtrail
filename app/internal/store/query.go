@@ -486,3 +486,27 @@ func (s *Store) Listens(minTS, maxTS int64, count int) ([]ListenRow, error) {
 	}
 	return out, rows.Err()
 }
+
+// AppCount is one app in the history and how many listens came from it.
+type AppCount struct {
+	Name  string `json:"name"`
+	Count int    `json:"count"`
+}
+
+// Clients lists the apps listens came from, most used first; listens without an app are left out.
+func (s *Store) Clients() ([]AppCount, error) {
+	rows, err := s.DB.Query(`SELECT client, count(*) n FROM listens WHERE client!='' GROUP BY client ORDER BY n DESC, client LIMIT 100`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []AppCount{}
+	for rows.Next() {
+		var a AppCount
+		if err := rows.Scan(&a.Name, &a.Count); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}

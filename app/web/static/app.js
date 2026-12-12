@@ -4,7 +4,7 @@ import { initContextMenu } from './ctxmenu.js';
 import { spring, project, rubberband } from './spring.js';
 import { tintOf } from './color.js';
 import { seg, segs, measure, place } from './seg.js';
-import { appTag, ICONS } from './apps.js';
+import { appTag, ICONS, mergeApps, shownApp } from './apps.js';
 import { isDark, setScheme, syncMeta, layout } from './theme.js';
 import { tr, LOC, TIME, WEEK, translateStatic } from './i18n.js';
 
@@ -93,7 +93,7 @@ const delBtn = (p) => (state.me?.authed ? html`<button class="del" type="button"
 /** A row that has buttons is a div with a link inside (a button inside a link is invalid HTML); other rows are plain links. */
 const trackRow = (p, withTime, n = 1) => withTime
   ? html`<div class="row"><a class="rl" href="/album/${p.albumId}"><span class="time num">${hm(p.ts)}</span>${sleeve(p.albumId, p.title, p.image, 128)}
-  <div class="meta"><div class="t">${p.title}</div><div class="s">${by(p)}</div></div><div class="r" title="${p.client || ''}">${appTag(p.client)}</div></a>${delBtn(p)}</div>`
+  <div class="meta"><div class="t">${p.title}</div><div class="s">${by(p)}</div></div><div class="r" title="${shownApp(p.client) || ''}">${appTag(p.client)}</div></a>${delBtn(p)}</div>`
   : html`<a class="row" href="/album/${p.albumId}" ${raw(state.me?.authed ? `data-listen="${p.trackId}/${p.ts}"` : '')}>${sleeve(p.albumId, p.title, p.image, 128)}
   <div class="meta"><div class="t">${p.title}</div><div class="s">${by(p)}</div></div><div class="r">${n > 1 ? html`<b>${n}×</b> · ` : ''}${ago(p.ts)}</div></a>`;
 
@@ -551,7 +551,7 @@ function dayPart(hours) {
 /** Which apps played the year, with their share. */
 function yearApps(apps) {
   const sum = apps.reduce((a, x) => a + x.count, 0) || 1;
-  return html`<div class="list">${apps.slice(0, 5).map((a) => { const pct = Math.round(a.count * 100 / sum); return html`<div class="row static yapp"><div class="meta">${appTag(a.name, 'both', false)}<div class="yapp-bar"><i style="width:${pct}%"></i></div></div><div class="r num">${pct}%</div></div>`; })}</div>`;
+  return html`<div class="list">${apps.slice(0, 5).map((a) => { const pct = Math.round(a.count * 100 / sum); return html`<div class="row yapp"><div class="meta">${appTag(a.name, 'both', false)}<div class="yapp-bar"><i style="width:${pct}%"></i></div></div><div class="r num">${pct}%</div></div>`; })}</div>`;
 }
 
 async function yearPage(y) {
@@ -565,11 +565,11 @@ async function yearPage(y) {
     ${seg(d.years.map((x) => [String(x), String(x)]), String(d.year), { attr: 'data-year', label: tr('Year') })}
     <div class="stats"><span class="num"><b>${hours(d.seconds)}</b> ${tr('listened')}</span><span class="num"><b>${fmtNum(d.activeDays)}</b> ${tr(d.activeDays === 1 ? 'active day' : 'active days')}</span><span class="num">${tr('busiest month')} <b>${MONTHS[best]}</b> (${fmtNum(d.months[best])}×)</span></div>
     ${w ? yearCards(d, w, p?.total) : ''}
-    <h2>${tr('Per month')}</h2>${bars(d.months, (i) => MONTHS[i], { wide: true, lastLabel: MONTHS[11], hi: best })}
-    ${w?.hours?.some(Boolean) ? html`<h2>${tr('Time of day')}</h2><p class="sub muted small">${dayPart(w.hours)}</p>${bars(w.hours, hourLabel, { hi: w.hours.indexOf(Math.max(...w.hours)) })}` : ''}
+    <div class="own"><h2>${tr('Per month')}</h2>${bars(d.months, (i) => MONTHS[i], { wide: true, lastLabel: MONTHS[11], hi: best })}
+    ${w?.hours?.some(Boolean) ? html`<h2>${tr('Time of day')}</h2><p class="sub muted small">${dayPart(w.hours)}</p>${bars(w.hours, hourLabel, { hi: w.hours.indexOf(Math.max(...w.hours)) })}` : ''}</div>
     <div class="cols"><div><h2>${tr('Top artists')}</h2>${topList(d.artists, 'artist')}</div><div><h2>${tr('Top tracks')}</h2>${topList(d.tracks, 'track')}</div></div>
     <h2>${tr('Top albums')}</h2><div class="scroll">${d.albums.map((a) => tile(a, 'album'))}</div>
-    ${w?.apps?.length ? html`<h2>${tr('Where you listened')}</h2>${yearApps(w.apps)}` : ''}
+    ${w?.apps?.length ? html`<h2>${tr('Where you listened')}</h2>${yearApps(mergeApps(w.apps))}` : ''}
     ${d.summer[0] ? html`<h2>${tr('Summer hit')}</h2>${topList(d.summer, 'track')}` : ''}
     ${d.discoveries.length ? html`<h2>${tr('Discovered in {y}', { y: d.year })}</h2><p class="sub muted small">${plural(d.discoveryCount, 'new artist', 'new artists')}</p>${topList(d.discoveries, 'artist')}` : ''}
     <h2>${tr('First and last listen')}</h2><div class="list">${play(d.firstPlay?.[0])}${d.lastPlay?.[0] && d.lastPlay[0].ts !== d.firstPlay?.[0]?.ts ? play(d.lastPlay[0]) : ''}</div>`,
@@ -604,9 +604,20 @@ document.addEventListener('error', (e) => { if (e.target.tagName === 'IMG') { e.
 
 function chrome(path, title) {
   const cur = path.startsWith('/artist/') ? '/artists' : path.startsWith('/album/') ? '/albums' : path.startsWith('/history') ? '/history' : path.startsWith('/year') ? '/charts' : path;
-  const nav = $('#nav'), from = measure(nav); // the thumb glides from the old page to the new one, like Day/Week/Month
+  const nav = $('#nav'), from = measure(nav), cog = $('#cog'), wasCog = cog.classList.contains('on'); // the thumb glides from the old page to the new one, like Day/Week/Month
+  const fromBox = nav.querySelector('.thumb')?.getBoundingClientRect();
   nav.innerHTML = '<i class="thumb" aria-hidden="true"></i>' + NAV.map(([, l, h]) => `<a href="${h}" class="${h === cur ? 'on' : ''}"${h === cur ? ' aria-current="page"' : ''}>${l}</a>`).join('');
-  place(nav, 'nav', from?.width ? from : null);
+  const moves = nav.offsetParent && !matchMedia('(prefers-reduced-motion:reduce)').matches, toCog = path === '/settings', target = nav.querySelector('.on');
+  if (moves && toCog && from?.width && !cog.hidden) { // the red pill flies from the menu into the cog
+    cog.classList.add('wait');
+    fly(fromBox, cog.getBoundingClientRect(), () => cog.classList.remove('wait', 'lit'), () => cog.classList.add('lit')); // the icon turns white as the red arrives, not when it has stopped bouncing
+  } else if (moves && wasCog && target) { // and back out of it
+    place(nav, 'nav', null);
+    const t = nav.querySelector('.thumb');
+    t.style.opacity = '0';
+    cog.style.transition = 'none'; // the red leaves the cog at once
+    fly(cog.getBoundingClientRect(), t.getBoundingClientRect(), () => { t.style.opacity = ''; cog.style.transition = ''; });
+  } else place(nav, 'nav', from?.width ? from : null);
   const tab = cur === '/albums' || cur === '/tracks' ? '/artists' : cur; // Library = artists, albums and tracks
   $('#tabbar').innerHTML = TABS.map(([i, l, h]) => h === '#search'
     ? `<button type="button" data-pal>${ic(i).__raw}${l}</button>`
@@ -618,6 +629,28 @@ function chrome(path, title) {
   if (path === '/settings') $('#cog').setAttribute('aria-current', 'page');
   else $('#cog').removeAttribute('aria-current');
   document.title = path === '/' ? 'Playtrail' : `${title} · Playtrail`;
+}
+
+let flying = null;
+/** A red pill in the top bar that moves from box `a` to box `b` on the same springs as the menu's own pill, then `done`.
+ * It is a pill (8px corners) in the menu and a circle in the cog. `arrive` runs once it is nearly there. A new flight ends the old one first. */
+function fly(a, b, done, arrive) {
+  flying?.();
+  const bar = $('.top'), h = bar.getBoundingClientRect(), g = document.createElement('i');
+  g.className = 'navfly';
+  bar.prepend(g); // inside the top bar, under its buttons: it slides behind search and the theme switch
+  const now = { left: a.left, top: a.top, width: a.width, height: a.height }, cfg = { response: 0.38, damping: 0.78 };
+  const round = (box) => box.width - box.height < 2; // the cog: a circle
+  const set = () => {
+    const p = Math.min(1, Math.max(0, (now.left - a.left) / ((b.left - a.left) || 1))), ra = round(a) ? a.height / 2 : 8, rb = round(b) ? b.height / 2 : 8;
+    if (p > 0.85 && arrive) { arrive(); arrive = null; }
+    Object.assign(g.style, { left: now.left - h.left + 'px', top: now.top - h.top + 'px', width: now.width + 'px', height: now.height + 'px', borderRadius: ra + (rb - ra) * p + 'px' });
+  };
+  set();
+  let left = 4, over = false;
+  const end = () => { if (over) return; over = true; springs.forEach((x) => x.stop()); g.remove(); if (flying === end) flying = null; done(); };
+  const springs = Object.keys(now).map((k) => spring({ ...cfg, from: a[k], to: b[k], onUpdate: (x) => { now[k] = x; set(); }, onDone: () => { if (--left === 0) end(); } }));
+  flying = end;
 }
 
 let navToken = 0;
@@ -998,7 +1031,7 @@ function footer(v) {
   const repo = 'https://github.com/limcrfudeag51/playtrail';
   const ver = /^v\d/.test(v || '') ? html`<a href="${repo}/releases/tag/${v}" target="_blank" rel="noopener">Playtrail ${v}</a>` : html`<span>Playtrail</span>`;
   $('#foot').innerHTML = html`${ver}<span aria-hidden="true">·</span><a href="${repo}" target="_blank" rel="noopener">${tr('Source code')}</a>`.__raw;
-  if (state.me.authed && updatesOn()) checkUpdate().then((u) => { if (u?.newer) $('#foot').insertAdjacentHTML('beforeend', html`<span aria-hidden="true">·</span><a class="upd" href="${u.url}" target="_blank" rel="noopener">${tr('{v} is available', { v: u.latest })}</a>`.__raw); });
+  if (state.me.admin && state.me.updates !== false && updatesOn()) checkUpdate().then((u) => { if (u?.newer) $('#foot').insertAdjacentHTML('beforeend', html`<span aria-hidden="true">·</span><a class="upd" href="${u.url}" target="_blank" rel="noopener">${tr('{v} is available', { v: u.latest })}</a>`.__raw); });
 }
 
 async function start() {

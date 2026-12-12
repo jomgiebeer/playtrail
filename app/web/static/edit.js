@@ -1,5 +1,5 @@
-// "Edit" on artist and album pages: change the picture, merge or split artists.
-import { html, api, esc, AuthError, plural, toast, confirmModal, sleeve, avatar } from './lib.js';
+// "Edit" on artist and album pages: change the picture, rename, merge or split artists.
+import { html, api, esc, AuthError, plural, toast, confirmModal, sleeve, avatar, morph } from './lib.js';
 import { ic } from './app.js';
 import { seg, place, activate } from './seg.js';
 import { tr } from './i18n.js';
@@ -11,9 +11,12 @@ export const splitGuess = (name) => name.split(/,\s+|\s+&\s+|\s+(?:feat\.?|ft\.?
 
 export const editButton = () => html`<button class="btn ghost" id="editbtn" type="button"><svg class="i br" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>${tr('Edit')}</button>`;
 
+/** One name with its own Save button; `data-was` is the name it has now. */
+const renameForm = (kind, id, name) => html`<form class="inline e-name" data-kind="${kind}" data-id="${id}" data-was="${name}"><input class="field" name="name" value="${name}" maxlength="120" required aria-label="${tr('New name for {x}', { x: name })}" autocomplete="off"><button class="${kind === 'track' ? 'btn ghost' : 'btn'}" type="submit">${tr('Save')}</button></form>`;
+
 export function editPanel(kind, item) {
   const artist = kind === 'artist', name = item.name || item.title;
-  const tabs = [['img', tr('Picture')], ['merge', tr('Merge')], ...(artist ? [['split', tr('Split')]] : [])];
+  const tabs = [['img', tr('Picture')], ['name', tr('Name')], ['merge', tr('Merge')], ...(artist ? [['split', tr('Split')]] : [])];
   const opt = (icon, title, body) => html`<div class="e-opt"><span class="cic">${ic(icon)}</span><div><h4>${tr(title)}</h4>${body}</div></div>`;
   return html`<div class="sheet" id="editbox" hidden role="dialog" aria-modal="true" aria-labelledby="editTitle">
     <div class="sheet-card">
@@ -24,6 +27,11 @@ export function editPanel(kind, item) {
         ${opt('refresh', 'Find automatically', html`<p>${tr('Playtrail looks for a picture online again.')}</p><button class="btn ghost" id="e-search" type="button">${ic('search')}${tr('Search again')}</button>`)}
         ${opt('link', 'From a link', html`<form class="inline" id="e-url"><input class="field" name="url" type="url" placeholder="https://…" aria-label="${tr('Link to a picture')}" required><button class="btn" type="submit">${tr('Use')}</button></form>`)}
         ${opt('upload', 'From your computer', html`<form class="inline" id="e-file"><label class="btn ghost filebtn">${ic('clip')}<input class="vh" name="file" type="file" accept="image/png,image/jpeg,image/gif" required><span data-fname>${tr('Choose a picture')}</span></label><button class="btn" type="submit">${tr('Upload')}</button></form>`)}
+      </div>
+      <div class="sheet-b" data-pane="name" role="tabpanel" hidden>
+        <p>${tr(artist ? 'Give this artist another name.' : 'Give this album or its tracks another name.')} ${tr('New scrobbles with the old spelling still end up here.')}</p>
+        ${renameForm(kind, item.id, name)}
+        ${artist ? '' : html`<h4 class="e-sub">${tr('Tracks')}</h4>${(item.tracks || []).map((t) => renameForm('track', t.id, t.title))}`}
       </div>
       <div class="sheet-b" data-pane="merge" role="tabpanel" hidden>
         <p>${tr(artist ? 'Is this the same artist as another one?' : 'Is this the same album as another one, for example the Deluxe Edition?')} ${tr('All listens move there, and so do new scrobbles with this spelling.')}</p>
@@ -36,6 +44,21 @@ export function editPanel(kind, item) {
         <div><button class="btn" type="submit">${ic('copy')}${tr('Split')}</button></div></form>` : ''}
     </div>
   </div>`;
+}
+
+/** Merges once the toast goes away, so "Undo" can still stop it. Closing the tab sends it right away. */
+function laterMerge(path, into, msg, after) {
+  let sent = false;
+  const send = (keepalive = false) => {
+    if (sent) return;
+    sent = true;
+    removeEventListener('pagehide', onHide);
+    if (keepalive) { fetch('/api/v1/' + path, { method: 'POST', keepalive: true, credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Playtrail': '1' }, body: JSON.stringify({ into }) }); return; }
+    api(path, { method: 'POST', body: { into } }).then(after, (err) => { if (!(err instanceof AuthError)) toast(err.message); });
+  };
+  const onHide = () => send(true);
+  addEventListener('pagehide', onHide);
+  toast(msg, { action: [tr('Undo'), () => { sent = true; removeEventListener('pagehide', onHide); toast(tr('Not merged')); }], onDrop: () => send() });
 }
 
 /** Wires the panel. `refresh` redraws the page; `go` navigates. */
@@ -96,19 +119,19 @@ export function bindEdit(kind, item, { refresh, go }) {
     selectTab(next);
   });
   let busy = false;
-  const call = async (fn, ok, after) => {
+  const call = async (fn, ok, after, btn) => { // with `btn` that button spins, then says "Saved"
     if (busy) return; // a double click must not send the request twice
     busy = true;
     const ctrls = [...box.querySelectorAll('.sheet-b button, .sheet-b input, .sheet-b textarea')];
     ctrls.forEach((c) => { c.disabled = true; });
-    try { await fn(); setInert(false); toast(ok); await after(); }
+    try { await (btn ? morph(btn, fn, tr('Saved')) : fn()); setInert(false); toast(ok); await after(); }
     catch (err) { if (!(err instanceof AuthError)) toast(err.message); } // an expired login opens the login screen by itself
     finally { busy = false; ctrls.forEach((c) => { c.disabled = false; }); }
   };
   const path = `image/${kind}/${item.id}`;
   $('#e-search').addEventListener('click', () => call(() => api(path, { method: 'POST', body: { search: true } }), tr('New picture found'), refresh));
-  $('#e-url').addEventListener('submit', (e) => { e.preventDefault(); call(() => api(path, { method: 'POST', body: { url: e.target.url.value } }), tr('Picture changed'), refresh); });
-  $('#e-file').addEventListener('submit', (e) => { e.preventDefault(); const body = new FormData(e.target); call(() => api(path, { method: 'POST', body }), tr('Picture changed'), refresh); }); // read the form before call() disables it: disabled fields are left out
+  $('#e-url').addEventListener('submit', (e) => { e.preventDefault(); call(() => api(path, { method: 'POST', body: { url: e.target.url.value } }), tr('Picture changed'), refresh, e.submitter); });
+  $('#e-file').addEventListener('submit', (e) => { e.preventDefault(); const body = new FormData(e.target); call(() => api(path, { method: 'POST', body }), tr('Picture changed'), refresh, e.submitter); }); // read the form before call() disables it: disabled fields are left out
   const label = item.name || item.title;
   let t, seq = 0;
   $('#e-q').addEventListener('input', (e) => {
@@ -126,8 +149,18 @@ export function bindEdit(kind, item, { refresh, go }) {
   $('#e-hits').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-into]'); if (!b) return;
     const name = b.querySelector('.t').textContent;
-    if (!(await confirmModal(tr('Merge "{a}" into "{b}"? This can\'t be undone.', { a: label, b: name }), { okLabel: tr('Merge'), danger: true }))) return;
-    call(() => api(`${kind}s/${item.id}/merge`, { method: 'POST', body: { into: Number(b.dataset.into) } }), tr('Merged'), () => go(`/${kind}/` + b.dataset.into));
+    if (!(await confirmModal(tr('Merge "{a}" into "{b}"?', { a: label, b: name }), { okLabel: tr('Merge'), danger: true }))) return;
+    shut();
+    laterMerge(`${kind}s/${item.id}/merge`, Number(b.dataset.into), tr('Merged "{a}" into "{b}"', { a: label, b: name }), () => {
+      if (location.pathname === `/${kind}/${item.id}`) go(`/${kind}/` + b.dataset.into); // only if they are still looking at what is gone
+    });
+  });
+  box.querySelector('[data-pane="name"]').addEventListener('submit', (e) => {
+    const f = e.target.closest('.e-name'); if (!f) return;
+    e.preventDefault();
+    const name = f.elements.name.value.trim();
+    if (!name || name === f.dataset.was) { toast(tr('Enter a new name')); return; }
+    call(() => api(`${f.dataset.kind}s/${f.dataset.id}/rename`, { method: 'POST', body: { name } }), tr('Renamed'), refresh, e.submitter);
   });
   $('#e-split')?.addEventListener('submit', async (e) => {
     e.preventDefault();
