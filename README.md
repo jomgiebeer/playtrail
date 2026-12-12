@@ -10,7 +10,7 @@ _Follow the trail of everything you play._
 ![Self-hosted](https://img.shields.io/badge/self--hosted-c91432?style=for-the-badge)
 ![Go](https://img.shields.io/badge/Go-1d1d1f?style=for-the-badge&logo=go&logoColor=white)
 [![Docker](https://img.shields.io/badge/Docker-1d1d1f?style=for-the-badge&logo=docker&logoColor=white)](https://github.com/limcrfudeag51/playtrail/pkgs/container/playtrail)
-[![MIT license](https://img.shields.io/badge/license-MIT-1d1d1f?style=for-the-badge)](LICENSE)
+[![AGPL-3.0 license](https://img.shields.io/badge/license-AGPL--3.0-1d1d1f?style=for-the-badge)](LICENSE)
 
 </div>
 
@@ -111,7 +111,7 @@ Look at the logs of the app first.
 <details>
 <summary><b>Install without Docker</b></summary>
 
-Build it yourself with Go 1.27.4 or newer. Download or clone this repository, open a terminal in its folder `app` and run:
+Build it yourself with Go 1.27.5 or newer. Download or clone this repository, open a terminal in its folder `app` and run:
 
 ```bash
 go build -o playtrail ./cmd/playtrail
@@ -139,4 +139,8 @@ Next up are genres and a recap every month. After that come milestones, and mayb
 
 The listening history in the screenshots is made up.
 
-MIT, see [LICENSE](LICENSE). The font Bricolage Grotesque is under the SIL Open Font License 1.1, and the Go libraries have their own licenses ([app/licenses](app/licenses)). Playtrail is not affiliated with any of the services named here.
+## Contributing & license
+
+Playtrail is under the **GNU AGPL-3.0** license, see [LICENSE](LICENSE). Bug reports, pull requests, ideas and translations are all welcome (see [Contributing](docs/CONTRIBUTING.md)). If you fork Playtrail and publish or host a changed version, your changes must stay under AGPL-3.0 with credit to the project.
+
+The font Bricolage Grotesque is under the SIL Open Font License 1.1, and the Go libraries have their own licenses ([app/licenses](app/licenses)). Playtrail is not affiliated with any of the services named here.
