@@ -1,0 +1,164 @@
+/* Floating overlays: quick search, dropdown & context menus, calendar, edit sheet, confirm dialog and toasts. */
+
+/* search window (palette) */
+.scrim{position:fixed;inset:0;isolation:isolate;z-index:60;display:flex;align-items:flex-start;justify-content:center;padding-top:13dvh;visibility:hidden;transition:visibility 0s var(--fast)}
+.scrim::before{opacity:0;transition:opacity var(--fast)} .scrim.open::before{opacity:1}
+.scrim.open{visibility:visible;transition-delay:0s}
+.pal{width:min(600px,calc(100vw - 24px));background:var(--glass);backdrop-filter:saturate(1.8) blur(40px);-webkit-backdrop-filter:saturate(1.8) blur(40px);border-radius:var(--r-sheet);box-shadow:var(--overlay);overflow:hidden;opacity:0;transform:scale(.92);transform-origin:50% 0;transition:transform var(--fast) var(--ease),opacity var(--fast)}
+.scrim.open .pal{opacity:1;transform:none;transition:transform var(--mid) var(--ease),opacity var(--mid)}
+.scrim.kb .pal,.scrim.kb.open .pal{transform:none;transition:opacity var(--fast)} /* opened with the keyboard: only a quick fade */
+@keyframes pop{from{opacity:0;transform:scale(.95)}}
+@keyframes popout{to{opacity:0;transform:scale(.97)}}
+.pal .in{display:flex;align-items:center;gap:12px;padding:0 14px 0 20px;color:var(--text-3)}
+.pal .mg svg{width:20px;height:20px;display:block}
+.pal .in:focus-within .mg{color:var(--accent)}
+.pal input{flex:1;min-width:0;border:0;background:none;padding:19px 0;font-size:18px;letter-spacing:-.01em;outline:none;color:var(--text)}
+.pal input::-webkit-search-cancel-button{display:none}
+.pal .clr{width:26px;height:26px;border-radius:50%;border:0;background:var(--fill-2);color:var(--text-2);display:grid;place-items:center;cursor:pointer;padding:0;flex:none;transition:transform var(--mid) var(--ease)}
+.pal .clr[hidden]{display:none}
+.pal .clr svg{width:13px;height:13px}
+#qClr{position:relative} #qClr::after{content:"";position:absolute;inset:-9px}
+.pal .bar{height:1.5px;background:var(--line);position:relative;overflow:hidden}
+.pal .bar::after{content:"";position:absolute;inset:0 auto 0 0;width:35%;background:var(--accent);opacity:0;transform:translateX(-100%)}
+.pal .bar.busy::after{opacity:1;animation:palbar .9s ease-in-out infinite}
+@keyframes palbar{to{transform:translateX(300%)}}
+.pal .res{max-height:max(120px,min(46dvh,calc(var(--vvh,100dvh) - 13dvh - 130px)));overflow:auto;overscroll-behavior:contain;padding:6px 8px 8px}
+.pal .grp{font:600 11.5px var(--text-f);letter-spacing:.04em;text-transform:uppercase;color:var(--text-3);padding:12px 12px 5px}
+.pal .row{padding:6px 12px;min-height:54px;border:0;border-radius:var(--r-m);gap:12px;cursor:pointer} .pal .row::before{display:none}
+.pal .row .t b{color:var(--accent-text);font-weight:700}
+.pal .row.sel{background:var(--fill)} @media (hover:hover){.pal .row:hover{background:var(--fill)}}
+html:has(body.pal-open),html:has(.sheet:not([hidden])){overflow:hidden}
+.pal .row .go{opacity:0;color:var(--text-3);font-size:14px;padding-left:8px}
+.pal .row.sel .go{opacity:1}
+.pal .sl,.pal .av{flex:none}
+.pal .none{padding:26px 16px 30px;text-align:center;color:var(--text-2)} .pal .none b{color:var(--text)}
+.pal .hint{display:flex;gap:18px;padding:10px 18px;border-top:.5px solid var(--line);font-size:12px;color:var(--text-3)}
+.pal .hint kbd{font:500 11px var(--text-f);background:var(--fill);border-radius:var(--r-s);padding:1px 6px;margin-right:3px;color:var(--text-2)}
+@media (hover:none){.pal .hint{display:none}}
+@media (prefers-reduced-motion:reduce){.pal .bar.busy::after{animation:none;width:100%}}
+.pal .ic{width:36px;height:36px;border-radius:var(--r-cover);background:var(--fill);display:grid;place-items:center;color:var(--text-2)}
+
+/* menus (sort, calendar & right-click) */
+.inline:has(.menu){position:relative;z-index:5}
+.inline:has(.menu) .field,.inline:has(.menu) .btn,.menu .btn{height:46px;min-height:46px;box-sizing:border-box;padding-top:0;padding-bottom:0}
+.inline:has(.menu) .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:.5px solid var(--line);border-radius:var(--r-m);font:500 15px var(--text-f)} /* links next to the menu: same height, centred, same look */
+.btn.sq{width:46px;padding:0;flex:none}
+.menu{position:relative}
+.menu .btn{display:inline-flex;align-items:center;gap:6px;background:var(--fill);color:var(--text);border:.5px solid var(--line);border-radius:var(--r-m);font:500 15px var(--text-f);padding:0 14px}
+.menu .btn .i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;transition:transform var(--mid) var(--ease)}
+.menu .btn[aria-expanded=true] .i{transform:rotate(180deg)}
+.pop{position:absolute;top:calc(100% + 6px);left:0;min-width:230px;padding:6px;border-radius:var(--r-card);background:var(--glass-2);border:.5px solid var(--line);backdrop-filter:saturate(1.8) blur(28px);-webkit-backdrop-filter:saturate(1.8) blur(28px);box-shadow:var(--overlay);z-index:60;transform-origin:top left;animation:pop .16s var(--out)}
+.pop.out{animation:popout .12s ease-out forwards}
+.pop{max-width:calc(100vw - 36px)} #sortmenu .pop{left:auto;right:0;transform-origin:top right}
+@media (max-width:600px){#calmenu .pop{left:50%;translate:-50% 0;transform-origin:top center}} /* the day bar sits mid-screen on a phone */
+.pop button{display:flex;width:100%;align-items:center;justify-content:space-between;border:0;background:none;color:var(--text);font:500 14.5px var(--text-f);padding:9px 12px;border-radius:var(--r-s);cursor:pointer;text-align:left;transition:background var(--mid),transform var(--mid) var(--ease)}
+@media (hover:hover){.pop button:hover{background:var(--fill)}}
+.pop.ctx{position:fixed;min-width:220px;z-index:90} .pop.ctx hr{border:0;border-top:.5px solid var(--line);margin:5px 8px} .pop.ctx button.danger{color:var(--accent-text)} /* right-click menu (ctxmenu.js) */
+.pop.ctx button{justify-content:flex-start;gap:10px}
+.pop.ctx button .i{width:17px;height:17px;color:var(--text-2)} .pop.ctx button.danger .i{color:inherit}
+.pop button[aria-checked=true]{font-weight:650}
+.pop button[aria-checked=true]::after{content:"";width:6px;height:6px;border-radius:50%;background:var(--accent)}
+
+/* calendar popup */
+.pop.cal{width:296px;padding:12px}
+.calh{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.calh b{font:650 15px var(--text-f)}
+.pop.cal .calh button{width:32px;height:32px;padding:0;justify-content:center}
+.pop.cal .calh button:disabled{opacity:.3;pointer-events:none}
+.calh .i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.calt{border:0;background:none;color:var(--text);font:650 15px var(--text-f);padding:6px 10px;border-radius:var(--r-s);cursor:pointer}
+@media (hover:hover){.calt:hover{background:var(--fill)}}
+.pop.cal .calt{width:auto;justify-content:center;white-space:nowrap}
+.calg{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}
+.calg span{font:600 11.5px var(--text-f);color:var(--text-3);padding:4px 0}
+.pop.cal .calg button{justify-content:center;padding:0;width:36px;height:36px;margin:0 auto;border-radius:50%;font:500 14px var(--text-f)}
+.calm{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+.pop.cal .calm button{justify-content:center;height:44px;border-radius:var(--r-s);font:500 14.5px var(--text-f);text-transform:capitalize}
+.pop.cal .calg button:disabled,.pop.cal .calm button:disabled{opacity:.3;pointer-events:none}
+.pop.cal .calg button.td,.pop.cal .calm button.td{color:var(--accent-text);font-weight:700}
+.pop.cal .calg button.sel,.pop.cal .calm button.sel{background:var(--accent-fill);color:var(--on-accent);font-weight:700}
+.pop.cal .calg button.sel::after,.pop.cal .calm button.sel::after{display:none}
+@media (pointer:coarse){
+  .pop.cal{width:332px}
+  .pop.cal .calh button{height:44px;min-width:44px} .pop.cal .calg button{width:100%;max-width:44px;height:44px}
+}
+
+/* edit window (.sheet) */
+.sheet{position:fixed;inset:0;z-index:60;display:grid;place-items:center;align-items:start;padding:12dvh 16px 16px}
+/* the dark layer is its own layer behind the window, not around it: fading a parent would switch off the window's glass */
+.sheet::before,.scrim::before{content:"";position:fixed;inset:0;z-index:-1;background:var(--scrim)}
+.sheet-card{width:min(460px,100%);max-height:calc(100dvh - 12dvh - 24px);overflow:auto;isolation:isolate;background:var(--group);border-radius:var(--r-sheet);padding:20px;box-shadow:var(--overlay);display:flex;flex-direction:column;gap:14px}
+.sheet-h{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.sheet-h h2,.sheet-h h3{display:block;min-width:0;margin:0;font:650 19px var(--display);letter-spacing:-.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sheet .seg{margin:0;align-self:stretch;display:flex} .sheet .seg button{flex:1;justify-content:center}
+.sheet-b{display:flex;flex-direction:column;gap:10px;align-items:stretch}
+.sheet-b p{margin:0;color:var(--text-2);font-size:14px}
+.sheet-b h4.e-sub{margin:8px 0 0;font-size:14px;color:var(--text-2)}
+.sheet-b .inline{flex-wrap:nowrap} .sheet-b .inline .field{flex:1;min-width:0}
+.sheet-b .btn{align-self:flex-start;min-height:40px}
+.sheet-b .inline .btn{align-self:auto;min-width:108px;justify-content:center}
+.sheet .field{background:var(--fill)}
+.e-head{justify-content:flex-start;gap:14px}
+.e-head .sl,.e-head .av{width:56px;border-radius:var(--r-cover-lg)} .e-head .av{border-radius:50%}
+.e-head > div{flex:1;min-width:0}
+.e-head small{display:block;font:600 12px var(--text-f);text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);margin-bottom:2px}
+.e-head .ibtn{align-self:flex-start}
+.sheet-b[data-pane=img]{gap:0}
+.e-opt{display:flex;gap:12px;padding:14px 0}
+.e-opt + .e-opt{border-top:.5px solid var(--line)}
+.e-opt > div{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+.e-opt h4{font:600 15px var(--text-f);margin:3px 0 0}
+.sheet .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px}
+.sheet .btn > .i,.filebtn > .i{width:17px;height:17px;stroke-width:2}
+.sheet-b .inline .filebtn{flex:1;min-width:0;max-width:none;justify-content:flex-start}
+.e-find{position:relative;display:block}
+.e-find .i{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:17px;height:17px;color:var(--text-3);pointer-events:none}
+.e-find .field{padding-left:38px}
+@keyframes sheetin{from{opacity:0;transform:scale(.95)}}
+@keyframes scrim{from{opacity:0}}
+@keyframes sheetout{to{opacity:0;transform:scale(.95)}}
+@keyframes scrimout{to{opacity:0}}
+@media (prefers-reduced-motion:no-preference){
+  .sheet:not([hidden])::before{animation:scrim .2s ease-out}
+  .sheet:not([hidden]) .sheet-card{animation:sheetin .2s var(--out)}
+  .sheet.out::before{animation:scrimout .14s ease-out forwards}
+  .sheet.out .sheet-card{animation:sheetout .14s ease-out forwards}
+}
+
+/* confirm dialog */
+dialog.confirm-dlg{margin:auto;width:min(400px,calc(100vw - 32px));padding:22px;border:0;border-radius:var(--r-sheet);background:var(--group);color:var(--text);box-shadow:var(--overlay);animation:sheetin .18s var(--out)}
+dialog.confirm-dlg.out{animation:sheetout .14s ease-out forwards} dialog.confirm-dlg.out::backdrop{animation:scrimout .14s ease-out forwards}
+dialog.confirm-dlg::backdrop{background:var(--scrim);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.confirm-msg{margin:0 0 18px;font-size:15px;line-height:1.45;color:var(--text)}
+.confirm-actions{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}
+
+/* toasts */
+.toasts{position:fixed;bottom:calc(24px + env(safe-area-inset-bottom));left:50%;translate:-50% 0;z-index:90;display:grid;width:max-content;max-width:90vw}
+.toast{grid-area:1/1;justify-self:center;align-self:end;position:relative;background:var(--text);color:var(--bg);padding:10px 16px;border-radius:var(--r-card);font-weight:500;box-shadow:0 6px 24px rgb(0 0 0 / .22);transform-origin:bottom center;z-index:calc(10 - var(--i,0));transform:translateY(calc(var(--i,0) * -9px)) scale(calc(1 - var(--i,0) * .05));transition:transform var(--slow) var(--ease),opacity var(--mid);animation:toastin var(--slow) var(--out)}
+.toast::after{content:'';position:absolute;inset:0 0 -8px} /* bridges the gap so hovering stays on while moving between toasts */
+.toasts:hover .toast{transform:translateY(calc(var(--y,0px) * -1)) scale(1)}
+.toast.out{opacity:0;pointer-events:none}
+@keyframes toastin{from{opacity:0;translate:0 24px}}
+.toast:has(.tact){display:flex;align-items:center;gap:14px;padding-right:8px}
+.tact{background:none;border:0;color:var(--accent);font:600 14px var(--text-f);padding:6px 10px;border-radius:var(--r-s);cursor:pointer;transition:background var(--fast) var(--ease)}
+.tact:hover{background:color-mix(in srgb,var(--bg) 12%,transparent)}
+
+/* Glass, final pass: every floating panel is the same even frost, every modal backdrop the same dim + soft blur */
+.sheet-card,dialog.confirm-dlg,.pal,.pop{background:var(--lg),var(--lg-solid);border:0;-webkit-backdrop-filter:blur(40px) saturate(180%);backdrop-filter:blur(40px) saturate(180%);box-shadow:inset 0 1px 0 var(--lg-edge),inset 0 0 0 1px var(--lg-rim),var(--overlay)}
+.scrim::before,.sheet::before,dialog.confirm-dlg::backdrop{background:var(--scrim);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+
+/* mobile & reduced motion */
+@media (max-width:860px){
+  .scrim{padding-top:max(8dvh,calc(env(safe-area-inset-top) + 8px))}
+  .toasts{bottom:calc(84px + env(safe-area-inset-bottom))} /* above the tab bar */
+}
+@media (max-width:520px){
+  .sheet{padding-top:max(6dvh,calc(env(safe-area-inset-top) + 8px));padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+  .sheet-card{max-height:calc(100dvh - max(6dvh,calc(env(safe-area-inset-top) + 8px)) - 16px - env(safe-area-inset-bottom))}
+  .sheet-b .inline{flex-wrap:wrap}
+  .sheet-b .inline .field,.sheet-b .inline .btn{flex:1 1 100%}
+}
+@media (prefers-reduced-motion:reduce){
+  .toast,.pop,.sheet:not([hidden])::before,.sheet:not([hidden]) .sheet-card,dialog.confirm-dlg{animation:fade .2s both!important}
+  .sheet.out,.sheet.out .sheet-card,.pop.out,.toast.out,dialog.confirm-dlg.out{animation:none!important;opacity:0}
+}

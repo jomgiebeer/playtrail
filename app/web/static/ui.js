@@ -1,0 +1,235 @@
+import { html, raw, esc, api, plural, hm, ago, dayLabel, sleeve, avatar } from './lib.js';
+import { appTag, ICONS, shownApp } from './apps.js';
+import { tr, LOC, WEEK } from './i18n.js';
+
+export const $ = (s) => document.querySelector(s);
+export const PERIODS = [['day', tr('Day')], ['week', tr('Week')], ['month', tr('Month')], ['year', tr('Year')], ['all', tr('All')]];
+export const WHEN = { day: 'Today', week: 'This week', month: 'This month', year: 'This year', all: 'In total' };
+export const anim = { charts: true }; // chart bars only grow on a page change, not on Day/Week/Month
+export const ls = { // storage can be blocked (private window): then nothing is remembered
+  get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* not saved */ } },
+};
+export const state = { period: ls.get('playtrail-period') || 'week', tab: 'artist', me: null, now: null };
+
+export const MONTHS = Array.from({ length: 12 }, (_, i) => new Date(2000, i, 1).toLocaleDateString(LOC, { month: 'short' }).replace('.', ''));
+export const W0 = WEEK === 'sun' ? 7 : 6; // getDay() + W0, mod 7: how far a day is from the start of the week
+export const WD = Array.from({ length: 7 }, (_, i) => new Date(2024, 0, (WEEK === 'sun' ? 0 : 1) + i).toLocaleDateString(LOC, { weekday: 'short' }).replace('.', '').slice(0, 2)); // 1 Jan 2024 was a Monday
+export const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export const reduced = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+let heatCache = null;
+export async function getHeatmap() {
+  if (heatCache && Date.now() - heatCache.ts < 60000) return heatCache.data;
+  const data = await api('heatmap');
+  heatCache = { data, ts: Date.now() };
+  return data;
+}
+export const dropHeatCache = () => { heatCache = null; };
+
+// simple drawings of our own, no official logos
+const IC = {
+  home: '<path d="m3 10.5 9-7 9 7V20a1 1 0 0 1-1 1h-5v-6.5h-6V21H4a1 1 0 0 1-1-1z"/>',
+  mic: '<rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
+  disc: '<circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="2.5"/>',
+  music: '<path d="M9 18V5.5l11-2V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
+  clock: '<circle cx="12" cy="12" r="9.5"/><path d="M12 6.5V12l3.5 2"/>',
+  chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20.5 20.5-4.2-4.2"/>',
+  gear: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>',
+  moon: '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z"/>',
+  close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  down: '<path d="m6 9.5 6 6 6-6"/>',
+  next: '<path d="m9.5 5.5 6.5 6.5-6.5 6.5"/>',
+  back: '<path d="m14.5 5.5-6.5 6.5 6.5 6.5"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12M9 7V4h6v3"/>',
+  ear: '<path d="M7 9.5a5 5 0 0 1 10 0c0 3.2-2.5 3.8-3.4 5.6-.8 1.7-.6 4.4-3 4.4-1.7 0-2.6-1.3-2.6-2.7"/><path d="M10.5 9.5a1.5 1.5 0 0 1 3 0"/>',
+  key: '<circle cx="8" cy="15" r="4.5"/><path d="m11.2 11.8 8.3-8.3M16.5 6.5l2.5 2.5M14 9l2 2"/>',
+  image: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>',
+  inbox: '<path d="M12 3v11M7.5 9.5 12 14l4.5-4.5"/><path d="M3 14v4.5A2.5 2.5 0 0 0 5.5 21h13a2.5 2.5 0 0 0 2.5-2.5V14"/>',
+  copy: '<rect x="8" y="8" width="13" height="13" rx="2.5"/><path d="M16 8V5.5A2.5 2.5 0 0 0 13.5 3h-8A2.5 2.5 0 0 0 3 5.5v8A2.5 2.5 0 0 0 5.5 16H8"/>',
+  box: '<path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="m3 7.5 9 4.5 9-4.5M12 12v9"/>',
+  palette: '<path d="M12 3a9 9 0 0 0 0 18c1.4 0 2-.9 2-1.8 0-1.4-1.2-1.7-1.2-3 0-1 .8-1.7 1.8-1.7H17a4 4 0 0 0 4-4C21 6.4 17 3 12 3Z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14a6.5 6.5 0 0 1 3.5 6"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  download: '<path d="M12 3v12M7 10.5l5 5 5-5M4 20h16"/>',
+  upload: '<path d="M12 16V4M7 8.5l5-5 5 5M4 20h16"/>',
+  clip: '<path d="m20 11.5-8.2 8.2a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/>',
+  refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
+  logout: '<path d="M14 4h4.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H14M10 16.5 5.5 12 10 7.5M5.5 12H15"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  plug: '<path d="M9 3v5M15 3v5M6.5 8h11v3a5.5 5.5 0 0 1-11 0zM12 16.5V21"/>',
+  open: '<path d="M5 12h13M13 6.5l5.5 5.5-5.5 5.5"/>',
+  newtab: '<path d="M14 4h6v6M20 4l-9 9M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/>',
+  link: '<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/>',
+  flame: '<path d="M12 21a6.5 6.5 0 0 0 6.5-6.5c0-4.5-4-6.5-4.5-11-3 2-6 5.5-5.5 9-1-.5-1.8-1.5-2-2.5A6.5 6.5 0 0 0 12 21Z"/>',
+  trophy: '<path d="M7.5 4h9v5a4.5 4.5 0 0 1-9 0zM7.5 6H4v1.5A3.5 3.5 0 0 0 7.5 11M16.5 6H20v1.5a3.5 3.5 0 0 1-3.5 3.5M12 13.5V18M8 21h8M9.5 18h5"/>',
+  ...ICONS,
+};
+export const ic = (n) => raw(`<svg class="i" aria-hidden="true" viewBox="0 0 24 24">${IC[n]}</svg>`);
+
+/* ---------- small building blocks ---------- */
+export const empty = (icon, title, sub = '') => html`<div class="void"><span class="ring">${ic(icon)}</span><b>${tr(title)}</b>${sub ? html`<span>${tr(sub)}</span>` : ''}</div>`;
+
+export function bars(counts, labelAt, opts = {}) {
+  const max = Math.max(...counts, 0), top = max || 1, last = counts.length - 1, hi = opts.hi ?? last;
+  const mid = max >= 2 ? Math.round(max / 2) : ''; // with 0 or 1 plays a middle number would only repeat the top one
+  return html`<div class="chart ${(opts.grow ?? anim.charts) ? 'grow' : ''}"><div class="ax num"><span>${max || ''}</span><span>${mid}</span><span>0</span></div>
+    <div class="plot" ${opts.wide ? raw('style="gap:clamp(6px,1.4vw,18px)"') : ''}>${counts.map((v, i) => html`<button type="button" class="b ${i === hi ? 'hi' : ''}${v ? '' : ' z'}" style="--i:${i};${v ? `height:${Math.max((v / top) * 100, 1.5)}%` : ''}" aria-label="${labelAt(i)}: ${plural(v, 'listen', 'listens')}" data-tip="${labelAt(i)}: ${plural(v, 'listen', 'listens')}"></button>`)}</div></div>
+    <div class="xl"><span>${labelAt(0)}</span><span>${labelAt(Math.floor(last / 2))}</span><span>${opts.lastLabel || labelAt(last)}</span></div>`;
+}
+export const monthLabelAt = (from) => (i) => { const [y, m] = from.split('-').map(Number); return new Date(y, m - 1 + i, 1).toLocaleDateString(LOC, { month: 'short', year: '2-digit' }); };
+
+/** The artist names under a title: each one opens its artist page (a click inside a row link, caught in the click handler). */
+export const by = (it) => (it.ar?.length ? it.ar.map((r, i) => html`${i ? ', ' : ''}<span class="by" data-artist="${r.id}">${r.title}</span>`) : it.sub || '');
+
+const delBtn = (p) => (state.me?.authed ? html`<button class="del" type="button" data-del="${p.trackId}/${p.ts}" title="${tr('Delete this listen')}" aria-label="${tr('Delete this listen')}">${ic('trash')}</button>` : '');
+/** A row that has buttons is a div with a link inside (a button inside a link is invalid HTML); other rows are plain links. */
+export const trackRow = (p, withTime, n = 1) => withTime
+  ? html`<div class="row"><a class="rl" href="/album/${p.albumId}"><span class="time num">${hm(p.ts)}</span>${sleeve(p.albumId, p.title, p.image, 128)}
+  <div class="meta"><div class="t">${p.title}</div><div class="s">${by(p)}</div></div><div class="r" title="${shownApp(p.client) || ''}">${appTag(p.client)}</div></a>${delBtn(p)}</div>`
+  : html`<a class="row" href="/album/${p.albumId}" ${raw(state.me?.authed ? `data-listen="${p.trackId}/${p.ts}"` : '')}>${sleeve(p.albumId, p.title, p.image, 128)}
+  <div class="meta"><div class="t">${p.title}</div><div class="s">${by(p)}</div></div><div class="r">${n > 1 ? html`<b>${n}×</b> · ` : ''}${ago(p.ts)}</div></a>`;
+
+/** Same track several times in a row (a loop, a repeat) becomes one group; items are newest first. */
+export const runs = (items) => items.reduce((out, p) => { const g = out[out.length - 1]; if (g && g[0].trackId === p.trackId && dayLabel(g[0].ts) === dayLabel(p.ts)) g.push(p); else out.push([p]); return out; }, []); // a repeat over midnight splits per day
+const rng = (g) => { const a = hm(g[0].ts), z = hm(g[g.length - 1].ts); return html`<span>${z}</span>${a !== z ? html`<span>–${a}</span>` : ''}`; };
+const inRun = new Map(); // "trackId/ts" -> listen, to turn a group back into a row
+const runRow = (g) => (g.forEach((p) => inRun.set(p.trackId + '/' + p.ts, p)), html`<div class="run"><div class="row head"><a class="rl" href="/album/${g[0].albumId}"><span class="time num rng">${rng(g)}</span>${sleeve(g[0].albumId, g[0].title, g[0].image, 128)}
+  <div class="meta"><div class="t">${g[0].title}</div><div class="s">${by(g[0])}</div></div></a><button class="runbtn num" type="button" aria-expanded="false" aria-label="${tr('{n} plays, show when', { n: g.length })}"><b>${g.length}×</b>${ic('down')}</button></div>
+  <div class="subs" inert><div>${g.map((p) => html`<div class="row sub" data-ts="${p.ts}"><span class="time num">${hm(p.ts)}</span><div class="meta"><div class="s">${p.client ? appTag(p.client) : tr('Played')}</div></div>${delBtn(p)}</div>`)}</div></div></div>`);
+export const histRow = (g) => (g.length > 1 ? runRow(g) : trackRow(g[0], true));
+/** After a delete inside a group the count and the time range follow. */
+export function refreshRun(run) {
+  const ts = [...run.querySelectorAll('.sub')].map((r) => +r.dataset.ts);
+  const one = ts.length === 1 && inRun.get(run.querySelector('[data-del]')?.dataset.del);
+  if (one) { run.outerHTML = trackRow(one, true).__raw; return; }
+  run.querySelector('.rng').innerHTML = rng([{ ts: Math.max(...ts) }, { ts: Math.min(...ts) }]).__raw;
+  run.querySelector('.runbtn b').textContent = ts.length + '×';
+  run.querySelector('.runbtn').setAttribute('aria-label', tr('{n} plays, show when', { n: ts.length }));
+}
+export function bindRuns(box) {
+  box.addEventListener('click', (e) => {
+    const b = e.target.closest('.runbtn'); if (!b) return;
+    const run = b.closest('.run'), open = run.classList.toggle('open');
+    b.setAttribute('aria-expanded', String(open)); run.querySelector('.subs').inert = !open;
+  });
+}
+
+export function topList(items, kind) {
+  if (!items.length) return empty('ear', 'Nothing in this period yet', 'As soon as you listen to something, it shows up here.');
+  const top = Math.max(1, items[0].count);
+  return html`<div class="list rank">${items.map((it, i) => {
+    const href = kind === 'artist' ? `/artist/${it.id}` : `/album/${it.albumId || it.id}`;
+    const lead = kind === 'artist' ? avatar(it.id, it.title, it.image) : sleeve(it.albumId || it.id, it.title, it.image);
+    return html`<a class="row" href="${href}"><span class="rk num">${i + 1}</span>${lead}<div class="meta"><div class="t">${it.title}</div>${it.sub ? html`<div class="s">${by(it)}</div>` : ''}${items.length > 1 ? html`<div class="bar2"><i style="width:${Math.max(3, Math.round(100 * it.count / top))}%"></i></div>` : ''}</div><div class="r num">${it.count}×</div></a>`;
+  })}</div>`;
+}
+
+export const tile = (it, kind, extra = '', plays = false) => kind === 'artist'
+  ? html`<a class="tile c" href="/artist/${it.id}">${avatar(it.id, it.title, it.image, 300)}<div class="t">${it.title}</div><div class="s num">${extra || plural(it.count, 'play', 'plays')}</div></a>`
+  : html`<a class="tile" href="/album/${it.id}">${sleeve(it.id, it.title, it.image, 300)}${plays && it.count ? html`<span class="badge num" title="${tr('Played {n}×', { n: it.count })}">${it.count}×</span>` : ''}<div class="t">${it.title}</div><div class="s">${extra || by(it)}</div></a>`;
+
+export const nowCard = (now) => {
+  if (!now) return html``;
+  const inner = html`${sleeve(now.albumId, now.title, now.image, 128)}<div class="meta"><div class="t">${now.title}</div><div class="s">${by(now)}</div></div><div class="r"><span class="eq"><i></i><i></i><i></i></span>${tr('Now')}</div>`;
+  return now.albumId ? html`<a class="row" href="/album/${now.albumId}">${inner}</a>` : html`<div class="row static">${inner}</div>`; // a track not yet in the library has no album page
+};
+
+/** A listen of the track that plays right now is already shown as "Now": the list leaves it out until it stops. */
+export const notNow = (items, now) => (now ? items.filter((p) => !(p.ts >= now.ts - 30 && (now.trackId ? p.trackId === now.trackId : p.title === now.title && p.albumId === now.albumId))) : items);
+
+export const facts = (rows) => html`<div class="facts num">${rows.map(([v, l]) => html`<div><b>${v}</b><span>${tr(l)}</span></div>`)}</div>`;
+
+const HEAT = ['--heat0', '--heat1', '--heat2', '--heat3', '--heat4', '--heat5', '--heat6'];
+export function heatmap(heat) {
+  const first = new Date(heat.from + 'T12:00:00');
+  const offset = (first.getDay() + W0) % 7; // the grid starts on the chosen first day
+  const cells = [...Array(offset).fill(null), ...heat.counts];
+  while (cells.length % 7) cells.push(null);
+  const cols = cells.length / 7, mx = Math.max(...heat.counts, 1);
+  const dayAt = (i) => { const d = new Date(first); d.setDate(d.getDate() + i - offset); return d; };
+  const cell = (n, i) => { if (n === null) return '<i style="visibility:hidden"></i>';
+    const d = dayAt(i), tipText = `${d.toLocaleDateString(LOC, { weekday: 'short', day: 'numeric', month: 'long' })}: ${plural(n, 'listen', 'listens')}`;
+    const aria = `${d.toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long' })}: ${plural(n, 'listen', 'listens')}`;
+    return `<button type="button" tabindex="${i === offset + heat.counts.length - 1 ? 0 : -1}" data-day="${ymd(d)}" style="background:var(${HEAT[n === 0 ? 0 : Math.min(6, 1 + Math.floor(Math.sqrt(n / mx) * 5.999))]})" aria-label="${esc(aria)}" data-tip="${esc(tipText)}"></button>`; };
+  let prev = -1, lastCol = -9; // month name above the first week of each month, never two names touching
+  const months = Array.from({ length: cols }, (_, c) => { const d = dayAt(Math.max(c * 7, offset)); const m = d.getMonth(); const t = m !== prev && c < cols - 1 && c - lastCol >= 2 ? (lastCol = c, `<span style="grid-column:${c + 1}">${esc(d.toLocaleDateString(LOC, { month: 'short' }))}</span>`) : ''; prev = m; return t; }).join('');
+  return html`<div class="heatw"><div></div><div class="heatm" style="grid-template-columns:repeat(${cols},minmax(0,1fr))" aria-hidden="true">${raw(months)}</div>
+    <div class="heatd" aria-hidden="true"><span>${WD[0]}</span><span></span><span>${WD[2]}</span><span></span><span>${WD[4]}</span><span></span><span>${WD[6]}</span></div>
+    <div class="heat" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${raw(cells.map(cell).join(''))}</div></div>
+    <div class="legend" aria-hidden="true">${tr('Less')} ${raw(HEAT.map((h) => `<i style="background:var(${h})"></i>`).join(''))} ${tr('More')}</div>`;
+}
+
+/* ---------- popups, observers, and small animations ---------- */
+export const popIsOpen = (pop) => !pop.hidden && !pop.classList.contains('out');
+export const popShut = (pop) => {
+  if (!popIsOpen(pop)) return;
+  if (reduced()) { pop.hidden = true; return; }
+  pop.classList.add('out');
+  setTimeout(() => { pop.hidden = true; pop.classList.remove('out'); }, 120);
+};
+export const popOpen = (pop) => { pop.classList.remove('out'); pop.hidden = false; };
+
+let menuCtl = null; // closes the open menu on a click outside it; the listeners go away on every page change
+let viewObs = [];
+export const addViewObs = (o) => { viewObs.push(o); };
+export const clearObs = () => { viewObs.forEach((o) => o.disconnect()); viewObs = []; };
+export const menuClear = () => { menuCtl?.abort(); menuCtl = null; };
+export const menuAbort = () => {
+  menuClear(); menuCtl = new AbortController();
+  addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    document.querySelectorAll('.pop').forEach(popShut);
+    const openBtn = document.querySelector('.menu [aria-expanded=true]');
+    if (openBtn) { openBtn.setAttribute('aria-expanded', 'false'); openBtn.focus({ preventScroll: true }); }
+  }, { signal: menuCtl.signal });
+  return menuCtl.signal;
+};
+
+export function reveal(root) {
+  root.querySelectorAll('img').forEach((i) => { if (i.complete && i.naturalWidth) i.classList.add('on', 'i'); });
+}
+
+/** Filter or sort in the library: tiles that stay glide to their new place, new ones rise in one after another. */
+export function swapAnimated(grid, markup) {
+  const key = (el) => el.getAttribute?.('href') || el.querySelector?.('a[href]')?.getAttribute('href') || '';
+  const calm = reduced();
+  const before = new Map();
+  if (!calm) [...grid.children].forEach((el) => { const k = key(el), r = el.getBoundingClientRect(); if (k && r.bottom > -200 && r.top < innerHeight + 200) before.set(k, r); });
+  grid.innerHTML = markup;
+  if (calm) return;
+  const fresh = [];
+  [...grid.children].forEach((el) => {
+    const was = before.get(key(el));
+    if (!was) { fresh.push(el); return; }
+    const r = el.getBoundingClientRect(), dx = was.left - r.left, dy = was.top - r.top;
+    if (dx || dy) el.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], { duration: 480, easing: 'cubic-bezier(.16,1,.3,1)' });
+  });
+  riseIn(fresh);
+}
+
+/** The items on screen rise in one after another (filtering the library, opening History). */
+export function riseIn(els, delay = 0) {
+  if (reduced()) return;
+  let n = 0;
+  els.forEach((el) => {
+    const r = el.getBoundingClientRect();
+    if (r.top > innerHeight + 200 || r.bottom < -200) return; // off screen: nothing to see
+    el.animate([{ opacity: 0, transform: 'translateY(12px) scale(.94)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: delay + Math.min(n++, 14) * 28, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' });
+  });
+}
+
+/** The row slides away and the rest closes up smoothly. */
+export function goneRow(row, after) {
+  row.classList.add('leaving'); // a second delete within the animation must not count this row any more
+  const sec = row.closest('.dayg');
+  const el = sec && !sec.querySelector('.list > :not(.leaving)') ? sec : row; // last line of the day: the whole day card leaves
+  const done = () => { el.remove(); after?.(); };
+  if (reduced()) { done(); return; }
+  el.style.height = el.offsetHeight + 'px'; el.style.overflow = 'hidden'; void el.offsetHeight;
+  el.style.transition = 'height .4s var(--out), min-height .4s var(--out), margin-top .4s var(--out), padding .4s var(--out), border-width .4s var(--out), opacity .25s, transform .4s var(--out)';
+  Object.assign(el.style, { height: '0px', minHeight: '0px', marginTop: '0px', opacity: '0', transform: 'translateX(40px)', paddingTop: '0px', paddingBottom: '0px', borderBottomWidth: '0px' });
+  setTimeout(done, 450);
+}

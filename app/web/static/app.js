@@ -1,154 +1,27 @@
-import { html, raw, esc, api, dropPictures, AuthError, onAuth, fmtNum, plural, hm, fmtDate, dur, ago, dayLabel, sleeve, avatar, imgTag, hours, announce, toast, confirmModal, hourLabel, updatesOn, checkUpdate } from './lib.js';
+import { html, raw, api, dropPictures, AuthError, onAuth, fmtNum, avatar, hours, announce, toast, confirmModal, updatesOn, checkUpdate } from './lib.js';
 import { initPalette, openPalette } from './palette.js';
 import { initContextMenu } from './ctxmenu.js';
 import { spring, project, rubberband } from './spring.js';
 import { tintOf } from './color.js';
 import { seg, segs, measure, place } from './seg.js';
-import { appTag, ICONS, mergeApps, shownApp } from './apps.js';
 import { isDark, setScheme, syncMeta, layout } from './theme.js';
-import { tr, LOC, TIME, WEEK, translateStatic } from './i18n.js';
+import { tr, LOC, TIME, translateStatic } from './i18n.js';
+import { $, PERIODS, WHEN, anim, ls, state, reduced, getHeatmap, dropHeatCache, ic, empty, trackRow, runs, topList, tile, nowCard, notNow, heatmap, clearObs, menuClear, reveal, riseIn } from './ui.js';
+import { libraryPage } from './library.js';
+import { historyPage } from './history.js';
+import { artistPage, albumPage } from './detail.js';
+import { yearPage } from './year.js';
 
-const $ = (s) => document.querySelector(s);
 const view = $('#view');
-const PERIODS = [['day', tr('Day')], ['week', tr('Week')], ['month', tr('Month')], ['year', tr('Year')], ['all', tr('All')]];
-const WHEN = { day: 'Today', week: 'This week', month: 'This month', year: 'This year', all: 'In total' };
-const anim = { charts: true }; // chart bars only grow on a page change, not on Day/Week/Month
 const scrollAt = new Map();
-const ls = { // storage can be blocked (private window): then nothing is remembered
-  get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
-  set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* not saved */ } },
-};
-const state = { period: ls.get('playtrail-period') || 'week', tab: 'artist', me: null, now: null };
-let editMod = null;
-const loadEdit = () => (editMod ||= import('./edit.js'));
-let heatCache = null;
-async function getHeatmap() {
-  if (heatCache && Date.now() - heatCache.ts < 60000) return heatCache.data;
-  const data = await api('heatmap');
-  heatCache = { data, ts: Date.now() };
-  return data;
-}
-const dropHeatCache = () => { heatCache = null; };
-
-// simple drawings of our own, no official logos
-const IC = {
-  home: '<path d="m3 10.5 9-7 9 7V20a1 1 0 0 1-1 1h-5v-6.5h-6V21H4a1 1 0 0 1-1-1z"/>',
-  mic: '<rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
-  disc: '<circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="2.5"/>',
-  music: '<path d="M9 18V5.5l11-2V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
-  clock: '<circle cx="12" cy="12" r="9.5"/><path d="M12 6.5V12l3.5 2"/>',
-  chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
-  search: '<circle cx="11" cy="11" r="7"/><path d="m20.5 20.5-4.2-4.2"/>',
-  gear: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
-  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>',
-  moon: '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z"/>',
-  close: '<path d="m6 6 12 12M18 6 6 18"/>',
-  down: '<path d="m6 9.5 6 6 6-6"/>',
-  next: '<path d="m9.5 5.5 6.5 6.5-6.5 6.5"/>',
-  back: '<path d="m14.5 5.5-6.5 6.5 6.5 6.5"/>',
-  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12M9 7V4h6v3"/>',
-  ear: '<path d="M7 9.5a5 5 0 0 1 10 0c0 3.2-2.5 3.8-3.4 5.6-.8 1.7-.6 4.4-3 4.4-1.7 0-2.6-1.3-2.6-2.7"/><path d="M10.5 9.5a1.5 1.5 0 0 1 3 0"/>',
-  key: '<circle cx="8" cy="15" r="4.5"/><path d="m11.2 11.8 8.3-8.3M16.5 6.5l2.5 2.5M14 9l2 2"/>',
-  image: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>',
-  inbox: '<path d="M12 3v11M7.5 9.5 12 14l4.5-4.5"/><path d="M3 14v4.5A2.5 2.5 0 0 0 5.5 21h13a2.5 2.5 0 0 0 2.5-2.5V14"/>',
-  copy: '<rect x="8" y="8" width="13" height="13" rx="2.5"/><path d="M16 8V5.5A2.5 2.5 0 0 0 13.5 3h-8A2.5 2.5 0 0 0 3 5.5v8A2.5 2.5 0 0 0 5.5 16H8"/>',
-  box: '<path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="m3 7.5 9 4.5 9-4.5M12 12v9"/>',
-  palette: '<path d="M12 3a9 9 0 0 0 0 18c1.4 0 2-.9 2-1.8 0-1.4-1.2-1.7-1.2-3 0-1 .8-1.7 1.8-1.7H17a4 4 0 0 0 4-4C21 6.4 17 3 12 3Z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/>',
-  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14a6.5 6.5 0 0 1 3.5 6"/>',
-  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
-  download: '<path d="M12 3v12M7 10.5l5 5 5-5M4 20h16"/>',
-  upload: '<path d="M12 16V4M7 8.5l5-5 5 5M4 20h16"/>',
-  clip: '<path d="m20 11.5-8.2 8.2a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/>',
-  refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
-  logout: '<path d="M14 4h4.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H14M10 16.5 5.5 12 10 7.5M5.5 12H15"/>',
-  plus: '<path d="M12 5v14M5 12h14"/>',
-  plug: '<path d="M9 3v5M15 3v5M6.5 8h11v3a5.5 5.5 0 0 1-11 0zM12 16.5V21"/>',
-  open: '<path d="M5 12h13M13 6.5l5.5 5.5-5.5 5.5"/>',
-  newtab: '<path d="M14 4h6v6M20 4l-9 9M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/>',
-  link: '<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/>',
-  flame: '<path d="M12 21a6.5 6.5 0 0 0 6.5-6.5c0-4.5-4-6.5-4.5-11-3 2-6 5.5-5.5 9-1-.5-1.8-1.5-2-2.5A6.5 6.5 0 0 0 12 21Z"/>',
-  trophy: '<path d="M7.5 4h9v5a4.5 4.5 0 0 1-9 0zM7.5 6H4v1.5A3.5 3.5 0 0 0 7.5 11M16.5 6H20v1.5a3.5 3.5 0 0 1-3.5 3.5M12 13.5V18M8 21h8M9.5 18h5"/>',
-  ...ICONS,
-};
-export const ic = (n) => raw(`<svg class="i" aria-hidden="true" viewBox="0 0 24 24">${IC[n]}</svg>`);
 const NAV = [['home', tr('Home'), '/'], ['mic', tr('Artists'), '/artists'], ['disc', tr('Albums'), '/albums'], ['music', tr('Tracks'), '/tracks'], ['clock', tr('History'), '/history'], ['chart', tr('Charts'), '/charts']];
 const TABS = [['home', tr('Home'), '/'], ['disc', tr('Library'), '/artists'], ['clock', tr('History'), '/history'], ['chart', tr('Charts'), '/charts'], ['search', tr('Search'), '#search']];
 
-/* ---------- small building blocks ---------- */
-const empty = (icon, title, sub = '') => html`<div class="void"><span class="ring">${ic(icon)}</span><b>${tr(title)}</b>${sub ? html`<span>${tr(sub)}</span>` : ''}</div>`;
 const skeleton = (path) => /^\/(artists|albums)$/.test(path)
   ? html`<div class="sk" style="width:220px;height:44px;margin:10px 0 24px"></div><div class="sk-tiles${path === '/artists' ? ' c' : ''}">${Array.from({ length: 12 }, () => html`<span class="sk"></span>`)}</div>`
   : html`<div class="sk" style="width:260px;height:44px;margin:10px 0 24px"></div>${Array.from({ length: 8 }, (_, i) => html`<div class="sk-row"><span class="sk"></span><span class="sk" style="height:16px;width:${60 - (i % 3) * 12}%"></span></div>`)}`;
 
-function bars(counts, labelAt, opts = {}) {
-  const max = Math.max(...counts, 0), top = max || 1, last = counts.length - 1, hi = opts.hi ?? last;
-  const mid = max >= 2 ? Math.round(max / 2) : ''; // with 0 or 1 plays a middle number would only repeat the top one
-  return html`<div class="chart ${(opts.grow ?? anim.charts) ? 'grow' : ''}"><div class="ax num"><span>${max || ''}</span><span>${mid}</span><span>0</span></div>
-    <div class="plot" ${opts.wide ? raw('style="gap:clamp(6px,1.4vw,18px)"') : ''}>${counts.map((v, i) => html`<button type="button" class="b ${i === hi ? 'hi' : ''}${v ? '' : ' z'}" style="--i:${i};${v ? `height:${Math.max((v / top) * 100, 1.5)}%` : ''}" aria-label="${labelAt(i)}: ${plural(v, 'listen', 'listens')}" data-tip="${labelAt(i)}: ${plural(v, 'listen', 'listens')}"></button>`)}</div></div>
-    <div class="xl"><span>${labelAt(0)}</span><span>${labelAt(Math.floor(last / 2))}</span><span>${opts.lastLabel || labelAt(last)}</span></div>`;
-}
-const monthLabelAt = (from) => (i) => { const [y, m] = from.split('-').map(Number); return new Date(y, m - 1 + i, 1).toLocaleDateString(LOC, { month: 'short', year: '2-digit' }); };
-
-const delBtn = (p) => (state.me?.authed ? html`<button class="del" type="button" data-del="${p.trackId}/${p.ts}" title="${tr('Delete this listen')}" aria-label="${tr('Delete this listen')}">${ic('trash')}</button>` : '');
-/** A row that has buttons is a div with a link inside (a button inside a link is invalid HTML); other rows are plain links. */
-const trackRow = (p, withTime, n = 1) => withTime
-  ? html`<div class="row"><a class="rl" href="/album/${p.albumId}"><span class="time num">${hm(p.ts)}</span>${sleeve(p.albumId, p.title, p.image, 128)}
-  <div class="meta"><div class="t">${p.title}</div><div class="s">${by(p)}</div></div><div class="r" title="${shownApp(p.client) || ''}">${appTag(p.client)}</div></a>${delBtn(p)}</div>`
-  : html`<a class="row" href="/album/${p.albumId}" ${raw(state.me?.authed ? `data-listen="${p.trackId}/${p.ts}"` : '')}>${sleeve(p.albumId, p.title, p.image, 128)}
-  <div class="meta"><div class="t">${p.title}</div><div class="s">${by(p)}</div></div><div class="r">${n > 1 ? html`<b>${n}×</b> · ` : ''}${ago(p.ts)}</div></a>`;
-
-/** Same track several times in a row (a loop, a repeat) becomes one group; items are newest first. */
-const runs = (items) => items.reduce((out, p) => { const g = out[out.length - 1]; if (g && g[0].trackId === p.trackId && dayLabel(g[0].ts) === dayLabel(p.ts)) g.push(p); else out.push([p]); return out; }, []); // a repeat over midnight splits per day
-const rng = (g) => { const a = hm(g[0].ts), z = hm(g[g.length - 1].ts); return html`<span>${z}</span>${a !== z ? html`<span>–${a}</span>` : ''}`; };
-const inRun = new Map(); // "trackId/ts" -> listen, to turn a group back into a row
-const runRow = (g) => (g.forEach((p) => inRun.set(p.trackId + '/' + p.ts, p)), html`<div class="run"><div class="row head"><a class="rl" href="/album/${g[0].albumId}"><span class="time num rng">${rng(g)}</span>${sleeve(g[0].albumId, g[0].title, g[0].image, 128)}
-  <div class="meta"><div class="t">${g[0].title}</div><div class="s">${by(g[0])}</div></div></a><button class="runbtn num" type="button" aria-expanded="false" aria-label="${tr('{n} plays, show when', { n: g.length })}"><b>${g.length}×</b>${ic('down')}</button></div>
-  <div class="subs" inert><div>${g.map((p) => html`<div class="row sub" data-ts="${p.ts}"><span class="time num">${hm(p.ts)}</span><div class="meta"><div class="s">${p.client ? appTag(p.client) : tr('Played')}</div></div>${delBtn(p)}</div>`)}</div></div></div>`);
-const histRow = (g) => (g.length > 1 ? runRow(g) : trackRow(g[0], true));
-/** After a delete inside a group the count and the time range follow. */
-function refreshRun(run) {
-  const ts = [...run.querySelectorAll('.sub')].map((r) => +r.dataset.ts);
-  const one = ts.length === 1 && inRun.get(run.querySelector('[data-del]')?.dataset.del);
-  if (one) { run.outerHTML = trackRow(one, true).__raw; return; }
-  run.querySelector('.rng').innerHTML = rng([{ ts: Math.max(...ts) }, { ts: Math.min(...ts) }]).__raw;
-  run.querySelector('.runbtn b').textContent = ts.length + '×';
-  run.querySelector('.runbtn').setAttribute('aria-label', tr('{n} plays, show when', { n: ts.length }));
-}
-function bindRuns(box) {
-  box.addEventListener('click', (e) => {
-    const b = e.target.closest('.runbtn'); if (!b) return;
-    const run = b.closest('.run'), open = run.classList.toggle('open');
-    b.setAttribute('aria-expanded', String(open)); run.querySelector('.subs').inert = !open;
-  });
-}
-
-function topList(items, kind) {
-  if (!items.length) return empty('ear', 'Nothing in this period yet', 'As soon as you listen to something, it shows up here.');
-  const top = Math.max(1, items[0].count);
-  return html`<div class="list rank">${items.map((it, i) => {
-    const href = kind === 'artist' ? `/artist/${it.id}` : `/album/${it.albumId || it.id}`;
-    const lead = kind === 'artist' ? avatar(it.id, it.title, it.image) : sleeve(it.albumId || it.id, it.title, it.image);
-    return html`<a class="row" href="${href}"><span class="rk num">${i + 1}</span>${lead}<div class="meta"><div class="t">${it.title}</div>${it.sub ? html`<div class="s">${by(it)}</div>` : ''}${items.length > 1 ? html`<div class="bar2"><i style="width:${Math.max(3, Math.round(100 * it.count / top))}%"></i></div>` : ''}</div><div class="r num">${it.count}×</div></a>`;
-  })}</div>`;
-}
-
-const tile = (it, kind, extra = '', plays = false) => kind === 'artist'
-  ? html`<a class="tile c" href="/artist/${it.id}">${avatar(it.id, it.title, it.image, 300)}<div class="t">${it.title}</div><div class="s num">${extra || plural(it.count, 'play', 'plays')}</div></a>`
-  : html`<a class="tile" href="/album/${it.id}">${sleeve(it.id, it.title, it.image, 300)}${plays && it.count ? html`<span class="badge num" title="${tr('Played {n}×', { n: it.count })}">${it.count}×</span>` : ''}<div class="t">${it.title}</div><div class="s">${extra || by(it)}</div></a>`;
-
-const nowCard = (now) => {
-  if (!now) return html``;
-  const inner = html`${sleeve(now.albumId, now.title, now.image, 128)}<div class="meta"><div class="t">${now.title}</div><div class="s">${by(now)}</div></div><div class="r"><span class="eq"><i></i><i></i><i></i></span>${tr('Now')}</div>`;
-  return now.albumId ? html`<a class="row" href="/album/${now.albumId}">${inner}</a>` : html`<div class="row static">${inner}</div>`; // a track not yet in the library has no album page
-};
-
-/** A listen of the track that plays right now is already shown as "Now": the list leaves it out until it stops. */
-const notNow = (items, now) => (now ? items.filter((p) => !(p.ts >= now.ts - 30 && (now.trackId ? p.trackId === now.trackId : p.title === now.title && p.albumId === now.albumId))) : items);
-
-/** The artist names under a title: each one opens its artist page (a click inside a row link, caught in the click handler). */
-const by = (it) => (it.ar?.length ? it.ar.map((r, i) => html`${i ? ', ' : ''}<span class="by" data-artist="${r.id}">${r.title}</span>`) : it.sub || '');
-
-/* ---------- pages ---------- */
+/* ---------- home & charts ---------- */
 /** "Your year" on Home in December: story rings of the year's top artists. */
 function wrapCta(y, artists) {
   return html`<button class="wcta" type="button" data-wrap="${y}"><span class="w-rings">${artists.slice(0, 5).map((a, i) => html`<span class="w-ring" style="--i:${i}">${avatar(a.id, a.title, a.image, 128)}</span>`)}</span><span class="w-txt"><b>${tr('Your {y}', { y })}</b><small>${tr('Your year in music is ready')}</small></span><span class="w-go">${ic('next')}</span></button>`;
@@ -208,278 +81,6 @@ async function home() {
   } };
 }
 
-const reduced = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
-const popIsOpen = (pop) => !pop.hidden && !pop.classList.contains('out');
-const popShut = (pop) => {
-  if (!popIsOpen(pop)) return;
-  if (reduced()) { pop.hidden = true; return; }
-  pop.classList.add('out');
-  setTimeout(() => { pop.hidden = true; pop.classList.remove('out'); }, 120);
-};
-const popOpen = (pop) => { pop.classList.remove('out'); pop.hidden = false; };
-let menuCtl = null; // closes the open menu on a click outside it; the listeners go away on every page change
-let viewObs = [];
-const clearObs = () => { viewObs.forEach((o) => o.disconnect()); viewObs = []; };
-const menuClear = () => { menuCtl?.abort(); menuCtl = null; };
-const menuAbort = () => {
-  menuClear(); menuCtl = new AbortController();
-  addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape') return;
-    document.querySelectorAll('.pop').forEach(popShut);
-    const openBtn = document.querySelector('.menu [aria-expanded=true]');
-    if (openBtn) { openBtn.setAttribute('aria-expanded', 'false'); openBtn.focus({ preventScroll: true }); }
-  }, { signal: menuCtl.signal });
-  return menuCtl.signal;
-};
-const SORTS = [['plays', tr('Most played')], ['recent', tr('Recently played')], ['least', tr('Least played')], ['oldest', tr('Not played for longest')], ['new', tr('Newly added')], ['az', 'A–Z']];
-const KIND_WORD = { artist: ['artist', 'artists'], album: ['album', 'albums'], track: ['track', 'tracks'] };
-const libCell = (it, kind, sort) => {
-  const extra = sort === 'recent' || sort === 'oldest' ? ago(it.last) : '';
-  if (kind === 'track') return html`<div class="row"><a class="rl" href="/album/${it.albumId}">${sleeve(it.albumId, it.title, it.image, 128)}<div class="meta"><div class="t">${it.title}</div><div class="s">${by(it)}${extra ? ' · ' + extra : ''}</div></div><div class="r num">${it.count}×</div></a></div>`;
-  return tile(it, kind, extra);
-};
-
-/** Filter or sort in the library: tiles that stay glide to their new place, new ones rise in one after another. */
-function swapAnimated(grid, markup) {
-  const key = (el) => el.getAttribute?.('href') || el.querySelector?.('a[href]')?.getAttribute('href') || '';
-  const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
-  const before = new Map();
-  if (!calm) [...grid.children].forEach((el) => { const k = key(el), r = el.getBoundingClientRect(); if (k && r.bottom > -200 && r.top < innerHeight + 200) before.set(k, r); });
-  grid.innerHTML = markup;
-  if (calm) return;
-  const fresh = [];
-  [...grid.children].forEach((el) => {
-    const was = before.get(key(el));
-    if (!was) { fresh.push(el); return; }
-    const r = el.getBoundingClientRect(), dx = was.left - r.left, dy = was.top - r.top;
-    if (dx || dy) el.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], { duration: 480, easing: 'cubic-bezier(.16,1,.3,1)' });
-  });
-  riseIn(fresh);
-}
-
-/** The items on screen rise in one after another (filtering the library, opening History). */
-function riseIn(els, delay = 0) {
-  if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
-  let n = 0;
-  els.forEach((el) => {
-    const r = el.getBoundingClientRect();
-    if (r.top > innerHeight + 200 || r.bottom < -200) return; // off screen: nothing to see
-    el.animate([{ opacity: 0, transform: 'translateY(12px) scale(.94)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: delay + Math.min(n++, 14) * 28, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' });
-  });
-}
-
-async function libraryPage(kind, title) {
-  let sort = ls.get('playtrail-sort-' + kind) || 'plays';
-  if (!SORTS.some(([k]) => k === sort)) sort = 'plays';
-  const [d, c] = await Promise.all([api(`${kind}s?limit=60&sort=${sort}`), api('counts')]);
-  const box = kind === 'track' ? 'list' : 'tiles';
-  return { title, body: html`<h1 class="ttl">${title}</h1><p class="muted" style="margin:6px 0 20px">${tr('{n} in your library', { n: plural(c[kind + 's'], ...KIND_WORD[kind]) })}</p>
-    ${seg([['artist', tr('Artists'), '/artists'], ['album', tr('Albums'), '/albums'], ['track', tr('Tracks'), '/tracks']], kind, { cls: 'libseg', label: tr('Library') })}
-    <div class="inline lbar" style="margin-bottom:24px"><input class="field" id="filter" placeholder="${tr('Filter by name')}" aria-label="${tr('Filter by name')}">
-    <div class="menu" id="sortmenu"><button class="btn ghost" id="sortbtn" type="button" aria-haspopup="menu" aria-expanded="false"><span>${SORTS.find(([k]) => k === sort)[1]}</span>${ic('down')}</button>
-      <div class="pop" role="menu" hidden>${SORTS.map(([k, l]) => html`<button type="button" role="menuitemradio" data-sort="${k}" aria-checked="${String(k === sort)}">${l}</button>`)}</div></div></div>
-    <div class="${box}" id="tiles" data-kind="${kind}">${d.length ? d.map((it) => libCell(it, kind, sort)) : empty('ear', 'Nothing in your library yet', 'Connect a player or import your history in Settings.')}</div>
-    ${d.length === 60 ? html`<button class="btn ghost more" type="button" id="more">${tr('Load more')}</button>` : ''}`,
-  after() {
-    let offset = 60, q = '', t, seq = 0, busy = false;
-    const grid = $('#tiles'), more = $('#more');
-    const load = async (reset) => {
-      const mine = ++seq; // a slow earlier answer must not overwrite a newer one
-      const rows = await api(`${kind}s?limit=60&offset=${reset ? 0 : offset}&sort=${sort}&q=${encodeURIComponent(q)}`);
-      if (mine !== seq) return;
-      const h = rows.map((it) => libCell(it, kind, sort).__raw).join('') || (reset ? empty('search', 'Nothing found', 'Try another name or filter.').__raw : '');
-      if (reset) { swapAnimated(grid, h); offset = 60; } else { grid.insertAdjacentHTML('beforeend', h); offset += 60; }
-      if (more) more.hidden = rows.length < 60;
-      reveal(grid);
-    };
-    const loadMore = async () => {
-      if (busy || more.hidden) return;
-      busy = true;
-      try { await load(false); } catch { /* the next scroll or click tries again */ } finally { busy = false; }
-    };
-    more?.addEventListener('click', loadMore);
-    if (more && 'IntersectionObserver' in window) {
-      const obs = new IntersectionObserver(([e]) => { if (e.isIntersecting) loadMore(); }, { rootMargin: '600px' });
-      obs.observe(more);
-      viewObs.push(obs); // keeps loading by itself and cleans up on a page change
-    }
-    $('#filter').addEventListener('input', (e) => { clearTimeout(t); t = setTimeout(() => { q = e.target.value; load(true).catch(() => {}); }, 200); });
-    const menu = $('#sortmenu'), pop = menu.querySelector('.pop'), btn = $('#sortbtn');
-    const shut = () => { popShut(pop); btn.setAttribute('aria-expanded', 'false'); };
-    btn.addEventListener('click', (e) => { e.stopPropagation(); if (popIsOpen(pop)) shut(); else { popOpen(pop); btn.setAttribute('aria-expanded', 'true'); } });
-    document.addEventListener('click', shut, { signal: menuAbort() });
-    pop.addEventListener('click', (e) => {
-      const b = e.target.closest('[data-sort]'); if (!b) return;
-      sort = b.dataset.sort; ls.set('playtrail-sort-' + kind, sort);
-      pop.querySelectorAll('[data-sort]').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
-      btn.querySelector('span').textContent = b.textContent; shut(); load(true).catch(() => {});
-    });
-  } };
-}
-
-const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const step = (day, n) => ymd(new Date(new Date(day + 'T12:00:00').getTime() + n * 864e5));
-const dayText = (day) => new Date(day + 'T12:00:00').toLocaleDateString(LOC, { weekday: 'short', day: 'numeric', month: 'long' });
-const jumpBar = (day) => html`<div class="inline jump" style="margin:14px 0 6px">
-  ${day ? html`<a class="btn ghost sq" href="/history/${step(day, -1)}" aria-label="${tr('Previous day')}">${ic('back')}</a>` : ''}
-  <div class="menu" id="calmenu"><button class="btn ghost" id="calbtn" type="button" aria-haspopup="dialog" aria-expanded="false"><span>${day ? dayText(day) : tr('Go to a day')}</span>${ic('down')}</button>
-    <div class="pop cal" role="dialog" aria-label="${tr('Choose a day')}" hidden></div></div>
-  ${day && day < ymd(new Date()) ? html`<a class="btn ghost sq" href="/history/${step(day, 1)}" aria-label="${tr('Next day')}">${ic('next')}</a>` : ''}
-  ${day ? html`<a class="btn ghost" href="/history">${tr('All')}</a>` : ''}</div>`;
-
-/** Calendar in the menu: month back and forward, the future is disabled. */
-function calHook(day) {
-  const menu = $('#calmenu'), pop = menu.querySelector('.pop'), btn = $('#calbtn');
-  const today = ymd(new Date());
-  let [y, m] = (day || today).split('-').map(Number); m -= 1;
-  let pick = false; // true: choosing a month or year instead of a day
-  const hd = (label, nextOff) => `<div class="calh"><button type="button" data-m="-1" aria-label="${tr('Previous')}">${ic('back').__raw}</button><button type="button" class="calt cap" data-pick>${label}</button><button type="button" data-m="1" aria-label="${tr('Next')}"${nextOff ? ' disabled' : ''}>${ic('next').__raw}</button></div>`;
-  const draw = () => {
-    if (pick) {
-      const now = new Date(), cur = ymd(now).slice(0, 7);
-      const months = MONTHS.map((n, i) => { const k = `${y}-${String(i + 1).padStart(2, '0')}`; return `<button type="button" data-mo="${i}"${k > cur ? ' disabled' : ''}${k === (day || '').slice(0, 7) ? ' class="sel"' : k === cur ? ' class="td"' : ''}>${n}</button>`; }).join('');
-      pop.innerHTML = `<div class="calh"><button type="button" data-y="-1" aria-label="${tr('Previous year')}">${ic('back').__raw}</button><b>${y}</b><button type="button" data-y="1" aria-label="${tr('Next year')}"${y >= now.getFullYear() ? ' disabled' : ''}>${ic('next').__raw}</button></div><div class="calm">${months}</div>`;
-      return;
-    }
-    const first = new Date(y, m, 1), lead = (first.getDay() + W0) % 7, n = new Date(y, m + 1, 0).getDate();
-    const title = first.toLocaleDateString(LOC, { month: 'long', year: 'numeric' });
-    const cells = Array.from({ length: lead }, () => '<i></i>').concat(Array.from({ length: n }, (_, i) => {
-      const d = ymd(new Date(y, m, i + 1));
-      return `<button type="button" data-d="${d}"${d > today ? ' disabled' : ''}${d === day ? ' class="sel"' : d === today ? ' class="td"' : ''}>${i + 1}</button>`;
-    }));
-    pop.innerHTML = hd(title, ymd(new Date(y, m + 1, 1)) > today) + `<div class="calg">${WD.map((x) => `<span>${x}</span>`).join('')}${cells.join('')}</div>`;
-  };
-  const shut = () => { const inside = pop.contains(document.activeElement); popShut(pop); btn.setAttribute('aria-expanded', 'false'); if (inside) btn.focus({ preventScroll: true }); };
-  btn.addEventListener('click', (e) => { e.stopPropagation(); if (popIsOpen(pop)) { shut(); return; } pick = false; draw(); popOpen(pop); btn.setAttribute('aria-expanded', 'true'); (pop.querySelector('.sel,.td') || pop.querySelector('button:not(:disabled)'))?.focus({ preventScroll: true }); }); // focus goes into the calendar
-  document.addEventListener('click', (e) => { if (!pop.contains(e.target)) shut(); }, { signal: menuAbort() });
-  pop.addEventListener('click', (e) => {
-    e.stopPropagation();
-    const mv = e.target.closest('[data-m]'), d = e.target.closest('[data-d]'), yr = e.target.closest('[data-y]'), mo = e.target.closest('[data-mo]');
-    if (e.target.closest('[data-pick]')) { pick = true; draw(); return; }
-    if (yr && !yr.disabled) { y += Number(yr.dataset.y); draw(); return; }
-    if (mo && !mo.disabled) { m = Number(mo.dataset.mo); pick = false; draw(); return; }
-    if (mv && !mv.disabled) { const t = new Date(y, m + Number(mv.dataset.m), 1); y = t.getFullYear(); m = t.getMonth(); draw(); }
-    if (d && !d.disabled) { shut(); navigate('/history/' + d.dataset.d); }
-  });
-}
-
-function bindDelete(box, onGone) {
-  if (!state.me?.authed) return;
-  box.addEventListener('click', async (e) => {
-    const b = e.target.closest('[data-del]'); if (!b || b.disabled) return;
-    e.preventDefault(); e.stopPropagation();
-    const row = b.closest('.row'), run = row.closest('.run');
-    if (!(await confirmModal(tr('Remove "{title}" at {time} from your history? This can\'t be undone.', { title: (run || row).querySelector('.t').textContent, time: row.querySelector('.time').textContent }), { okLabel: tr('Delete'), danger: true }))) return;
-    b.disabled = true; // two quick clicks must not delete twice
-    try { await api('listens/' + b.dataset.del, { method: 'DELETE' }); dropHeatCache(); goneRow(run && run.querySelectorAll('.sub:not(.leaving)').length === 1 ? run : row, () => { if (run?.isConnected) refreshRun(run); onGone(); }); }
-    catch (err) { b.disabled = false; if (!(err instanceof AuthError)) toast(err.message); } // an expired login already opened the login screen
-  });
-}
-
-async function historyDay(day) {
-  const [y, m, d] = day.split('-').map(Number);
-  const start = new Date(y, m - 1, d).getTime() / 1000, end = new Date(y, m - 1, d + 1).getTime() / 1000;
-  const items = []; let ts = end, track = 0;
-  for (let i = 0; i < 10; i++) { // a day rarely has more than a few hundred listens
-    const r = await api(`history?limit=200&ts=${ts}&track=${track}`);
-    const part = r.items.filter((p) => p.ts >= start); items.push(...part);
-    if (part.length < r.items.length || r.items.length < 200) break;
-    ({ ts, trackId: track } = r.items[r.items.length - 1]);
-  }
-  const label = new Date(y, m - 1, d).toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-  return { title: label, back: ['/history', tr('History')], body: html`<h1 class="ttl cap">${label}</h1>
-    <p class="muted" id="cnt" style="margin:6px 0 0">${items.length ? plural(items.length, 'listen', 'listens') : tr('Nothing played')}</p>${jumpBar(day)}
-    <div id="hist" class="${items.length ? 'st' : ''}">${items.length ? html`<div class="list card">${runs(items).map(histRow)}</div>` : empty('clock', 'Nothing played on this day', 'Choose another day.')}</div>`,
-  after() {
-    calHook(day); reveal($('#hist')); bindRuns($('#hist'));
-    bindDelete($('#hist'), () => { // the counter follows, and the last line leaves the empty-day message, not an empty card
-      const left = $('#hist').querySelectorAll('[data-del]').length;
-      $('#cnt').textContent = left ? plural(left, 'listen', 'listens') : tr('Nothing played');
-      if (!left) $('#hist').innerHTML = empty('clock', 'Nothing played on this day', 'Choose another day.').__raw;
-    });
-  } };
-}
-
-async function historyPage(day) {
-  if (day) return historyDay(day);
-  const first = await api('history?limit=60');
-  return { title: tr('History'), body: html`<h1 class="ttl">${tr('History')}</h1><p class="muted" id="cnt" style="margin:6px 0 0">${plural(first.total, 'listen', 'listens')}</p>${jumpBar('')}<div id="hist" class="${first.items.length ? 'st' : ''}">${first.items.length ? '' : empty('clock', 'Nothing played yet', 'Your listens show up here as soon as they come in.')}</div>
-    ${first.items.length === 60 ? html`<button class="btn ghost more" type="button" id="more">${tr('Load more')}</button>` : ''}`,
-  after() {
-    calHook('');
-    const box = $('#hist'); let last = '', cursor = null, list = null;
-    let tail = null; // last group on screen: a repeat can run over the page edge
-    const add = (items) => {
-      for (let g of runs(items)) {
-        const d = dayLabel(g[0].ts);
-        if (d !== last) {
-          last = d; tail = null;
-          const sec = document.createElement('section'); sec.className = 'dayg';
-          sec.innerHTML = html`<a class="dayh" href="/history/${ymd(new Date(g[0].ts * 1000))}"><b>${d}</b>${ic('next')}</a><div class="list card"></div>`.__raw;
-          box.append(sec); list = sec.querySelector('.card');
-        }
-        if (tail && tail.g[0].trackId === g[0].trackId && tail.el.isConnected) {
-          // lines deleted meanwhile must not come back when the group is rebuilt
-          const kept = state.me?.authed ? tail.g.filter((p) => tail.el.querySelector(`[data-del="${p.trackId}/${p.ts}"]:not(.leaving *)`)) : tail.g;
-          g = [...kept, ...g]; tail.el.remove();
-        }
-        list.insertAdjacentHTML('beforeend', histRow(g).__raw);
-        tail = { g, el: list.lastElementChild };
-      }
-      if (items.length) cursor = items[items.length - 1];
-      reveal(box);
-    };
-    add(first.items);
-    riseIn(box.querySelectorAll('.dayh, .list > *'), 80);
-    let total = first.total, loading = false;
-    bindRuns(box);
-    bindDelete(box, () => {
-      $('#cnt').textContent = plural(--total, 'listen', 'listens');
-      if (!box.querySelector('.row') && $('#more')?.hidden !== false) box.innerHTML = empty('clock', 'Nothing played yet', 'Your listens show up here as soon as they come in.').__raw;
-    });
-    const more = $('#more');
-    more?.addEventListener('click', async () => {
-      if (loading) return; // a double click would fetch the same page twice
-      loading = true; more.disabled = true;
-      try {
-        const d = await api(`history?limit=60&ts=${cursor.ts}&track=${cursor.trackId}`);
-        add(d.items); if (d.items.length < 60) more.hidden = true;
-      } catch { /* the button stays; try again */ } finally { loading = false; more.disabled = false; }
-    });
-  } };
-}
-
-/** The row slides away and the rest closes up smoothly. */
-function goneRow(row, after) {
-  row.classList.add('leaving'); // a second delete within the animation must not count this row any more
-  const sec = row.closest('.dayg');
-  const el = sec && !sec.querySelector('.list > :not(.leaving)') ? sec : row; // last line of the day: the whole day card leaves
-  const done = () => { el.remove(); after?.(); };
-  if (reduced()) { done(); return; }
-  el.style.height = el.offsetHeight + 'px'; el.style.overflow = 'hidden'; void el.offsetHeight;
-  el.style.transition = 'height .4s var(--out), min-height .4s var(--out), margin-top .4s var(--out), padding .4s var(--out), border-width .4s var(--out), opacity .25s, transform .4s var(--out)';
-  Object.assign(el.style, { height: '0px', minHeight: '0px', marginTop: '0px', opacity: '0', transform: 'translateX(40px)', paddingTop: '0px', paddingBottom: '0px', borderBottomWidth: '0px' });
-  setTimeout(done, 450);
-}
-const HEAT = ['--heat0', '--heat1', '--heat2', '--heat3', '--heat4', '--heat5', '--heat6'];
-function heatmap(heat) {
-  const first = new Date(heat.from + 'T12:00:00');
-  const offset = (first.getDay() + W0) % 7; // the grid starts on the chosen first day
-  const cells = [...Array(offset).fill(null), ...heat.counts];
-  while (cells.length % 7) cells.push(null);
-  const cols = cells.length / 7, mx = Math.max(...heat.counts, 1);
-  const dayAt = (i) => { const d = new Date(first); d.setDate(d.getDate() + i - offset); return d; };
-  const cell = (n, i) => { if (n === null) return '<i style="visibility:hidden"></i>';
-    const d = dayAt(i), tipText = `${d.toLocaleDateString(LOC, { weekday: 'short', day: 'numeric', month: 'long' })}: ${plural(n, 'listen', 'listens')}`;
-    const aria = `${d.toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long' })}: ${plural(n, 'listen', 'listens')}`;
-    return `<button type="button" tabindex="${i === offset + heat.counts.length - 1 ? 0 : -1}" data-day="${ymd(d)}" style="background:var(${HEAT[n === 0 ? 0 : Math.min(6, 1 + Math.floor(Math.sqrt(n / mx) * 5.999))]})" aria-label="${esc(aria)}" data-tip="${esc(tipText)}"></button>`; };
-  let prev = -1, lastCol = -9; // month name above the first week of each month, never two names touching
-  const months = Array.from({ length: cols }, (_, c) => { const d = dayAt(Math.max(c * 7, offset)); const m = d.getMonth(); const t = m !== prev && c < cols - 1 && c - lastCol >= 2 ? (lastCol = c, `<span style="grid-column:${c + 1}">${esc(d.toLocaleDateString(LOC, { month: 'short' }))}</span>`) : ''; prev = m; return t; }).join('');
-  return html`<div class="heatw"><div></div><div class="heatm" style="grid-template-columns:repeat(${cols},minmax(0,1fr))" aria-hidden="true">${raw(months)}</div>
-    <div class="heatd" aria-hidden="true"><span>${WD[0]}</span><span></span><span>${WD[2]}</span><span></span><span>${WD[4]}</span><span></span><span>${WD[6]}</span></div>
-    <div class="heat" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${raw(cells.map(cell).join(''))}</div></div>
-    <div class="legend" aria-hidden="true">${tr('Less')} ${raw(HEAT.map((h) => `<i style="background:var(${h})"></i>`).join(''))} ${tr('More')}</div>`;
-}
 async function chartsPage() {
   const [rows, heat] = await Promise.all([api(`top?kind=${state.tab}&period=${state.period}&limit=15`), getHeatmap()]);
   return { title: tr('Charts'), body: html`<h1 class="ttl">${tr('Charts')}</h1>
@@ -489,116 +90,23 @@ async function chartsPage() {
     ${heatmap(heat)}` };
 }
 
-const facts = (rows) => html`<div class="facts num">${rows.map(([v, l]) => html`<div><b>${v}</b><span>${tr(l)}</span></div>`)}</div>`;
-
-const editHooks = { refresh: () => render(location.pathname, scrollY, false, 0, { quiet: true }), go: (p) => navigate(p) };
-
-async function artistPage(id) {
-  const [a, m, ed] = await Promise.all([api('artist/' + id), api('monthly?artist=' + id), state.me?.authed ? loadEdit() : null]);
-  return { title: a.name, tint: a.image, back: ['/artists', tr('Artists')], body: html`
-    ${a.image ? html`<div class="banner ar" aria-hidden="true">${raw(imgTag(a.image, 1000))}</div>` : ''}
-    <div class="hero">${avatar(a.id, a.name, a.image, 640)}<div><h1 class="ttl" style="font-size:clamp(34px,6vw,56px)">${a.name}</h1>
-      ${facts([[fmtNum(a.plays), a.plays === 1 ? 'listen' : 'listens'], [hours(a.seconds), 'listening time'], [fmtNum(a.albums.length), a.albums.length === 1 ? 'album' : 'albums'], [a.first ? fmtDate(a.first) : '-', 'first listen'], [a.last ? ago(a.last) : '-', 'last listen']])}${ed ? html`<div class="inline actions">${ed.editButton()}</div>` : ''}</div></div>
-    ${ed ? ed.editPanel('artist', a) : ''}
-    <h2>${tr('Per month')}</h2>${bars(m.counts, monthLabelAt(m.from), { wide: true })}
-    <h2>${tr('Top tracks')}</h2>${topList(a.tracks, 'track')}
-    <h2>${tr('Albums')}</h2><div class="scroll">${a.albums.map((x) => tile(x, 'album'))}</div>`,
-  after: () => ed?.bindEdit('artist', a, editHooks) };
-}
-
-const trackLine = (t, n) => html`<div class="row trk" style="min-height:52px;cursor:default"><span class="rk num">${n}</span><div class="meta"><div class="t">${t.title}</div></div><div class="r num">${t.count}×</div><div class="r num" style="width:44px">${dur(t.dur)}</div></div>`;
-/** Tracks of an album; multi-disc albums (layout from MusicBrainz) get a heading per disc and number from 1 on each disc. */
-function discList(a) {
-  if (!a.discs?.length) return html`<div class="list">${a.tracks.map((t) => trackLine(t, t.n))}</div>`;
-  const byId = new Map(a.tracks.map((t) => [t.id, t]));
-  return html`${a.discs.map((d) => html`<h3 class="disc">${d.n ? `${tr('Disc')} ${d.n}${d.title ? ` · ${d.title}` : ''}` : tr('Other')}</h3><div class="list">${d.ids.map((id) => byId.get(id)).filter(Boolean).map((t, i) => trackLine(t, i + 1))}</div>`)}`;
-}
-
-async function albumPage(id) {
-  const [a, ed] = await Promise.all([api('album/' + id), state.me?.authed ? loadEdit() : null]);
-  return { title: a.title, tint: a.image, back: ['/albums', tr('Albums')], body: html`
-    ${a.image ? html`<div class="banner" aria-hidden="true">${raw(imgTag(a.image, 1000))}</div>` : ''}
-    <div class="hero">${sleeve(a.id, a.title, a.image, 640)}<div><h1 class="ttl" style="font-size:clamp(32px,5.5vw,52px)">${a.title}</h1>
-      <div style="margin-top:6px">${a.artists.map((x, i) => html`${i ? ', ' : ''}<a href="/artist/${x.id}" class="muted" style="font-size:20px;font-weight:600">${x.title}</a>`)}</div>
-      ${facts([[fmtNum(a.plays), a.plays === 1 ? 'listen' : 'listens'], [hours(a.seconds), 'listening time'], [fmtNum(a.tracks.length), a.tracks.length === 1 ? 'track' : 'tracks'], [a.last ? ago(a.last) : '-', 'last played']])}${ed ? html`<div class="inline actions">${ed.editButton()}</div>` : ''}</div></div>
-    ${ed ? ed.editPanel('album', a) : ''}
-    <h2>${tr('Tracks')}</h2>${discList(a)}`,
-  after: () => ed?.bindEdit('album', a, editHooks) };
-}
-
-const MONTHS = Array.from({ length: 12 }, (_, i) => new Date(2000, i, 1).toLocaleDateString(LOC, { month: 'short' }).replace('.', ''));
-const W0 = WEEK === 'sun' ? 7 : 6; // getDay() + W0, mod 7: how far a day is from the start of the week
-const WD = Array.from({ length: 7 }, (_, i) => new Date(2024, 0, (WEEK === 'sun' ? 0 : 1) + i).toLocaleDateString(LOC, { weekday: 'short' }).replace('.', '').slice(0, 2)); // 1 Jan 2024 was a Monday
-/** The year in numbers: records and comparisons from the same data Wrapped uses. */
-function yearCards(d, w, prev) {
-  const card = (icon, big, label, sub = '') => html`<div class="ycard"><span class="yic" aria-hidden="true">${ic(icon)}</span><b class="num">${big}</b><span class="yl">${label}</span>${sub ? html`<small>${sub}</small>` : ''}</div>`;
-  const day = (s) => new Date(s + 'T12:00').toLocaleDateString(LOC, { day: 'numeric', month: 'long' });
-  const cards = [];
-  if (prev) { const pct = Math.round((d.total - prev) * 100 / prev); cards.push(card('chart', `${pct > 0 ? '+' : ''}${pct}%`, tr('compared to {y}', { y: d.year - 1 }), plural(prev, 'listen', 'listens'))); }
-  if (w.longestStreak > 1) cards.push(card('flame', fmtNum(w.longestStreak), tr('days in a row'), tr('your longest streak')));
-  if (w.busiestCount) cards.push(card('trophy', fmtNum(w.busiestCount), tr('on your busiest day'), day(w.busiestDay)));
-  cards.push(card('clock', fmtNum(Math.round(d.total / Math.max(1, d.activeDays))), tr('per active day'), tr('on average')));
-  if (w.repeat && w.repeatCount > 1) cards.push(card('music', `${w.repeatCount}×`, w.repeat.title, tr('on repeat on {d}', { d: day(w.repeatDay) })));
-  if (w.ageYear && w.ageShare >= 50) cards.push(card('disc', String(w.ageYear), tr('average release year'), tr('of what you played')));
-  return html`<div class="ycards">${cards}</div>`;
-}
-/** When in the day you listen, in words. */
-function dayPart(hours) {
-  const parts = [['night', 0], ['morning', 6], ['afternoon', 12], ['evening', 18]].map(([k, h]) => [k, hours.slice(h, h + 6).reduce((a, b) => a + b, 0)]);
-  const say = { night: tr('Mostly in the night'), morning: tr('Mostly in the morning'), afternoon: tr('Mostly in the afternoon'), evening: tr('Mostly in the evening') };
-  return say[parts.sort((a, b) => b[1] - a[1])[0][0]];
-}
-/** Which apps played the year, with their share. */
-function yearApps(apps) {
-  const sum = apps.reduce((a, x) => a + x.count, 0) || 1;
-  return html`<div class="list">${apps.slice(0, 5).map((a) => { const pct = Math.round(a.count * 100 / sum); return html`<div class="row yapp"><div class="meta">${appTag(a.name, 'both', false)}<div class="yapp-bar"><i style="width:${pct}%"></i></div></div><div class="r num">${pct}%</div></div>`; })}</div>`;
-}
-
-async function yearPage(y) {
-  const d = await api('year' + (y ? '?y=' + y : ''));
-  const [w, p] = d.total ? await Promise.all([api('wrapped?y=' + d.year).catch(() => null), d.years.includes(d.year - 1) ? api('year?y=' + (d.year - 1)).catch(() => null) : null]) : [];
-  if (!d.total) return { title: tr('Year overview'), body: html`<h1 class="ttl">${tr('Year overview')}</h1>${d.years?.length ? seg(d.years.map((x) => [String(x), String(x)]), String(d.year), { attr: 'data-year', label: tr('Year') }) : ''}${empty('ear', tr('Nothing played in {y} yet', { y: d.year }), 'Choose another year, or come back later.')}`, after: () => yearNav(d) };
-  const best = d.months.indexOf(Math.max(...d.months));
-  const play = (p) => p ? html`<a class="row" href="/album/${p.albumId}">${sleeve(p.albumId, p.title, p.image, 128)}<div class="meta"><div class="t">${p.title}</div><div class="s">${by(p)}</div></div><div class="r">${fmtDate(p.ts)}</div></a>` : '';
-  return { title: `${tr('Year overview')} ${d.year}`, tint: d.albums[0]?.image, body: html`
-    <div class="date">${tr('Year overview')}</div><h1 class="lead">${d.year}: <span class="num cnt" data-count="${d.total}">${fmtNum(d.total)}</span> ${tr(d.total === 1 ? 'listen' : 'listens')}.</h1>
-    ${seg(d.years.map((x) => [String(x), String(x)]), String(d.year), { attr: 'data-year', label: tr('Year') })}
-    <div class="stats"><span class="num"><b>${hours(d.seconds)}</b> ${tr('listened')}</span><span class="num"><b>${fmtNum(d.activeDays)}</b> ${tr(d.activeDays === 1 ? 'active day' : 'active days')}</span><span class="num">${tr('busiest month')} <b>${MONTHS[best]}</b> (${fmtNum(d.months[best])}×)</span></div>
-    ${w ? yearCards(d, w, p?.total) : ''}
-    <div class="own"><h2>${tr('Per month')}</h2>${bars(d.months, (i) => MONTHS[i], { wide: true, lastLabel: MONTHS[11], hi: best })}
-    ${w?.hours?.some(Boolean) ? html`<h2>${tr('Time of day')}</h2><p class="sub muted small">${dayPart(w.hours)}</p>${bars(w.hours, hourLabel, { hi: w.hours.indexOf(Math.max(...w.hours)) })}` : ''}</div>
-    <div class="cols"><div><h2>${tr('Top artists')}</h2>${topList(d.artists, 'artist')}</div><div><h2>${tr('Top tracks')}</h2>${topList(d.tracks, 'track')}</div></div>
-    <h2>${tr('Top albums')}</h2><div class="scroll">${d.albums.map((a) => tile(a, 'album'))}</div>
-    ${w?.apps?.length ? html`<h2>${tr('Where you listened')}</h2>${yearApps(mergeApps(w.apps))}` : ''}
-    ${d.summer[0] ? html`<h2>${tr('Summer hit')}</h2>${topList(d.summer, 'track')}` : ''}
-    ${d.discoveries.length ? html`<h2>${tr('Discovered in {y}', { y: d.year })}</h2><p class="sub muted small">${plural(d.discoveryCount, 'new artist', 'new artists')}</p>${topList(d.discoveries, 'artist')}` : ''}
-    <h2>${tr('First and last listen')}</h2><div class="list">${play(d.firstPlay?.[0])}${d.lastPlay?.[0] && d.lastPlay[0].ts !== d.firstPlay?.[0]?.ts ? play(d.lastPlay[0]) : ''}</div>`,
-  after: () => yearNav(d) };
-}
-
-function yearNav(d) {
-  view.querySelector('[data-year]')?.parentElement.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-year]'); if (!b || Number(b.dataset.year) === d.year) return;
-    e.stopPropagation();
-    segPrev = segs(view).map(measure);
-    const path = '/year/' + b.dataset.year;
-    scrollAt.set(location.pathname, scrollY); history.pushState({ i: ++hIdx }, '', path);
-    anim.charts = false; // the page slides sideways; growing bars would fight that
-    render(path, scrollY, false, Number(b.dataset.year) < d.year ? -1 : 1, { quiet: true }).finally(() => { anim.charts = true; }); // older year: slides from left to right
-  });
-}
-
 /* ---------- router ---------- */
+const editHooks = { refresh: () => render(location.pathname, scrollY, false, 0, { quiet: true }), go: (p) => navigate(p) };
+function switchYear(to, from) {
+  segPrev = segs(view).map(measure);
+  const path = '/year/' + to;
+  scrollAt.set(location.pathname, scrollY); history.pushState({ i: ++hIdx }, '', path);
+  anim.charts = false; // the page slides sideways; growing bars would fight that
+  render(path, scrollY, false, to < from ? -1 : 1, { quiet: true }).finally(() => { anim.charts = true; }); // older year: slides from left to right
+}
+
 const ROUTES = [
   [/^\/$/, home], [/^\/artists$/, () => libraryPage('artist', tr('Artists'))], [/^\/albums$/, () => libraryPage('album', tr('Albums'))],
-  [/^\/tracks$/, () => libraryPage('track', tr('Tracks'))], [/^\/history(?:\/(\d{4}-\d{2}-\d{2}))?$/, (m) => historyPage(m[1])], [/^\/charts$/, chartsPage],
-  [/^\/settings$/, async () => (await import('./settings.js')).settingsPage()], [/^\/year(?:\/(\d{4}))?$/, (m) => yearPage(m[1])],
-  [/^\/artist\/(\d+)$/, (m) => artistPage(m[1])], [/^\/album\/(\d+)$/, (m) => albumPage(m[1])],
+  [/^\/tracks$/, () => libraryPage('track', tr('Tracks'))], [/^\/history(?:\/(\d{4}-\d{2}-\d{2}))?$/, (m) => historyPage(m[1], navigate)], [/^\/charts$/, chartsPage],
+  [/^\/settings$/, async () => (await import('./settings.js')).settingsPage()], [/^\/year(?:\/(\d{4}))?$/, (m) => yearPage(m[1], switchYear)],
+  [/^\/artist\/(\d+)$/, (m) => artistPage(m[1], editHooks)], [/^\/album\/(\d+)$/, (m) => albumPage(m[1], editHooks)],
 ];
 
-function reveal(root) {
-  root.querySelectorAll('img').forEach((i) => { if (i.complete && i.naturalWidth) i.classList.add('on', 'i'); });
-}
 document.addEventListener('load', (e) => { if (e.target.tagName === 'IMG') e.target.classList.add('on'); }, true);
 document.addEventListener('error', (e) => { if (e.target.tagName === 'IMG') { e.target.closest('.sl,.av')?.classList.remove('has-img'); e.target.remove(); } }, true); // keep the generated artwork
 
@@ -607,7 +115,7 @@ function chrome(path, title) {
   const nav = $('#nav'), from = measure(nav), cog = $('#cog'), wasCog = cog.classList.contains('on'); // the thumb glides from the old page to the new one, like Day/Week/Month
   const fromBox = nav.querySelector('.thumb')?.getBoundingClientRect();
   nav.innerHTML = '<i class="thumb" aria-hidden="true"></i>' + NAV.map(([, l, h]) => `<a href="${h}" class="${h === cur ? 'on' : ''}"${h === cur ? ' aria-current="page"' : ''}>${l}</a>`).join('');
-  const moves = nav.offsetParent && !matchMedia('(prefers-reduced-motion:reduce)').matches, toCog = path === '/settings', target = nav.querySelector('.on');
+  const moves = nav.offsetParent && !reduced(), toCog = path === '/settings', target = nav.querySelector('.on');
   if (moves && toCog && from?.width && !cog.hidden) { // the red pill flies from the menu into the cog
     cog.classList.add('wait');
     fly(fromBox, cog.getBoundingClientRect(), () => cog.classList.remove('wait', 'lit'), () => cog.classList.add('lit')); // the icon turns white as the red arrives, not when it has stopped bouncing
@@ -921,7 +429,7 @@ function stagger(root) {
 
 /** Whole numbers in the facts and stats count up from 0 when a page opens (not with reduced motion). */
 function countUp(root) {
-  if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+  if (reduced()) return;
   root.querySelectorAll('.facts b, .stats b, .lead [data-count]').forEach((b) => {
     const t = b.textContent.trim();
     if (!/^\d{1,3}([.,]\d{3})+$|^\d+$/.test(t)) return;
@@ -1079,4 +587,4 @@ addEventListener('keydown', (e) => {
 translateStatic(document.body);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 start();
-export { state, navigate, start, showLogin };
+export { ic, state, navigate, start, showLogin };
