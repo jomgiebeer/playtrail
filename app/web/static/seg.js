@@ -46,6 +46,9 @@ export function place(g, key, from) {
   running.set(key, { l, w }); // removed when done, so closed edit windows are not kept
 }
 
+// A font that arrives late changes the label widths: put the thumbs back under their items.
+document.fonts.addEventListener('loadingdone', () => segs(document).forEach((g) => place(g, g)));
+
 // Arrow keys move along a tablist, as screen-reader users expect; the edit window handles its own tabs.
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;

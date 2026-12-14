@@ -42,6 +42,9 @@ type Server struct {
 	hub        *Hub // everyone's servers; nil in single-server tests
 	ver        atomic.Int64
 	cacheMu    sync.RWMutex
+	wallMu     sync.Mutex
+	wall       []string
+	wallAt     time.Time
 	cache      map[string][]byte
 	flights    map[string]*flightCall
 	cacheVer   int64

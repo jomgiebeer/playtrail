@@ -69,6 +69,8 @@ func (s *Server) routesAPI(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("POST /api/v1/login", s.handleLogin)
 	mux.HandleFunc("POST /api/v1/logout", s.handleLogout)
+	mux.HandleFunc("GET /api/v1/wall", s.wallCount) // open before login: see wall.go
+	mux.HandleFunc("GET /api/v1/wall/{i}", s.wallImage)
 	r("now", func(w http.ResponseWriter, _ *http.Request) {
 		n, _ := s.St.Now()
 		if n != nil && s.Players.Paused(n.Sub, n.Title) {

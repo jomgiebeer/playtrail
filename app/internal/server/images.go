@@ -16,11 +16,18 @@ var imageSizes = []int{64, 128, 300, 640, 1000}
 func (s *Server) serveImage(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	want, _ := strconv.Atoi(r.PathValue("size"))
-	if !imageID.MatchString(id) || want <= 0 {
-		http.NotFound(w, r)
+	if p := imageFile(s.Cfg.DataDir, id, want); p != "" && serveImageFile(w, r, p) {
 		return
 	}
-	dir := filepath.Join(s.Cfg.DataDir, "images", id[:2], id)
+	http.NotFound(w, r)
+}
+
+// imageFile is the path of the smallest stored size of picture id that is at least want pixels (else the biggest there is), or "".
+func imageFile(dataDir, id string, want int) string {
+	if !imageID.MatchString(id) || want <= 0 {
+		return ""
+	}
+	dir := filepath.Join(dataDir, "images", id[:2], id)
 	var candidates []string
 	for _, sz := range imageSizes {
 		if sz >= want {
@@ -36,14 +43,15 @@ func (s *Server) serveImage(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, c := range candidates {
 		for _, ext := range []string{".webp", ".jpg", ".png"} {
-			p := filepath.Join(dir, c+ext)
-			if serveImageFile(w, r, p) {
-				return
+			if p := filepath.Join(dir, c+ext); fileExists(p) {
+				return p
 			}
 		}
 	}
-	http.NotFound(w, r)
+	return ""
 }
+
+func fileExists(p string) bool { st, err := os.Stat(p); return err == nil && !st.IsDir() }
 
 func serveImageFile(w http.ResponseWriter, r *http.Request, p string) bool {
 	f, err := os.Open(p)
@@ -55,7 +63,9 @@ func serveImageFile(w http.ResponseWriter, r *http.Request, p string) bool {
 	if err != nil || st.IsDir() {
 		return false
 	}
-	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	if w.Header().Get("Cache-Control") == "" {
+		w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	}
 	http.ServeContent(w, r, p, st.ModTime(), f)
 	return true
 }

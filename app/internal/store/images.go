@@ -120,6 +120,24 @@ func imageTable(kind string) (string, error) {
 	return t, nil
 }
 
+// WallCovers is a random pick of album pictures, for the covers behind the login screen.
+func (s *Store) WallCovers(n int) ([]string, error) {
+	rows, err := s.DB.Query(`SELECT image FROM albums WHERE image IS NOT NULL AND image!='' ORDER BY random() LIMIT ?`, n)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var img string
+		if err := rows.Scan(&img); err != nil {
+			return nil, err
+		}
+		out = append(out, img)
+	}
+	return out, rows.Err()
+}
+
 // ImageRefs lists the picture ids that artists or albums point to.
 func (s *Store) ImageRefs(kind string) (map[int64]string, error) {
 	t, err := imageTable(kind)

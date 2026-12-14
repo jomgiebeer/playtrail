@@ -571,6 +571,7 @@ function showLogin(msg = '') {
   const box = $('#login');
   if (!box.hidden && !msg) return; // several requests failed at once: one login screen is enough
   box.hidden = false;
+  box.classList.remove('split'); // coverWall puts it back when there are covers
   const canCancel = Boolean(state.me && !state.me.gate);
   const multi = Boolean(state.me?.multi);
   box.innerHTML = html`<form><img class="lg-mark" src="/icons/mark.svg" alt="" width="88" height="56"><h1>Playtrail</h1><p class="lg-sub">${msg || tr('Log in to see your music.')}</p>
@@ -578,6 +579,7 @@ function showLogin(msg = '') {
     <div class="lg-pw"><input class="field" type="password" name="password" placeholder="${tr('Password')}" autocomplete="current-password"${multi ? '' : raw(' autofocus')} required aria-label="${tr('Password')}"><button class="lg-eye" type="button" aria-label="${tr('Show password')}" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path class="lg-shut" d="M4 4l16 16"/></svg></button></div>
     <div class="err" role="alert"></div><button class="btn" type="submit">${tr('Log in')}</button>${canCancel ? html`<button class="btn ghost" type="button" id="loginCancel">${tr('Back')}</button>` : ''}</form>`.__raw;
   $('#loginCancel')?.addEventListener('click', () => { box.hidden = true; $('#app').hidden = false; syncPoll(); render(location.pathname, 0, false); });
+  coverWall(box);
   const form = box.querySelector('form'), eye = box.querySelector('.lg-eye');
   form.password.addEventListener('input', () => { box.querySelector('.err').textContent = ''; });
   eye.addEventListener('click', () => {
@@ -593,6 +595,16 @@ function showLogin(msg = '') {
       form.classList.remove('bad'); void form.offsetWidth; form.classList.add('bad'); form.password.select(); // shake again on every wrong try
     }
   });
+}
+
+// The login screen's slowly drifting wall of covers from everyone on this server (only pictures: see wall.go). None: just the form.
+async function coverWall(box) {
+  const n = await fetch('/api/v1/wall').then((r) => (r.ok ? r.json() : { n: 0 }), () => ({ n: 0 })).then((d) => d.n | 0);
+  if (!n || box.hidden || box.querySelector('.lg-wall')) return;
+  const tiles = Array.from({ length: 224 }, (_, i) => `<img src="/api/v1/wall/${(i % 112) % n}" alt="" decoding="async">`).join('');
+  box.insertAdjacentHTML('afterbegin', `<div class="lg-wall" aria-hidden="true"><div>${tiles}</div></div>`);
+  box.querySelector('.lg-wall').addEventListener('load', (e) => e.target.classList.add('in'), true); // fade each cover in once it is there
+  box.classList.add('split');
 }
 
 // Footer: the version links to its release notes; a build without a version tag says nothing about it.
