@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press the app icon: "Startmenu" brings back the choice between this phone, your own server and the demo. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="menu"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/menu">
+        <intent
+            android:action="app.playtrail.local.MENU"
+            android:targetPackage="app.playtrail.local"
+            android:targetClass="app.playtrail.local.MainActivity" />
+    </shortcut>
+</shortcuts>

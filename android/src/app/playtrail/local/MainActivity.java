@@ -1,0 +1,280 @@
+package app.playtrail.local;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.ContentValues;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.MediaStore;
+import android.util.Base64;
+import android.view.View;
+import android.view.WindowInsetsController;
+import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Toast;
+
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+
+public class MainActivity extends Activity {
+    static final String MENU = "app.playtrail.local.MENU"; // launcher shortcut "Startmenu"
+    private static final String LOCAL_URL = "http://127.0.0.1:" + ServerService.PORT + "/";
+    private static final String DEMO_URL = "https://playtrail-demo.netlify.app/";
+    private static final int PICK_FILE = 1;
+    private WebView web;
+    private ValueCallback<Uri[]> fileCallback;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private SharedPreferences prefs;
+    private M3 m3;
+    private String home, mode, materialJs;
+    private int failures;
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // once, when listening is set up (also after coming back from the notification access screen)
+        android.content.SharedPreferences p = MediaListener.prefs(this);
+        android.content.ComponentName cn = new android.content.ComponentName(this, MediaListener.class);
+        if (!StartMenu.DEMO.equals(MediaListener.mode(this)) && !p.getBoolean("battery_asked", false) && !StartMenu.batteryOk(this)
+                && getSystemService(android.app.NotificationManager.class).isNotificationListenerAccessGranted(cn)) {
+            p.edit().putBoolean("battery_asked", true).apply();
+            toast("Zodat het meeluisteren blijft werken als je de app een tijd niet opent");
+            StartMenu.askBattery(this);
+        }
+    }
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        prefs = MediaListener.prefs(this);
+        m3 = new M3(this);
+        paintSystemBars();
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != 0) {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 2);
+        }
+        if (prefs.getString("mode", null) == null || MENU.equals(getIntent().getAction())) showMenu();
+        else open();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (MENU.equals(intent.getAction())) showMenu();
+    }
+
+    private void showMenu() {
+        closeWeb();
+        setContentView(new StartMenu(this, m3, this::open).build());
+    }
+
+    /** Opens Playtrail in the chosen place: the server on this phone, your own server, or the demo. */
+    private void open() {
+        closeWeb();
+        mode = prefs.getString("mode", StartMenu.LOCAL);
+        home = StartMenu.DEMO.equals(mode) ? DEMO_URL : StartMenu.REMOTE.equals(mode) ? prefs.getString("url", "") : LOCAL_URL;
+        failures = 0;
+
+        web = new WebView(this);
+        web.setBackgroundColor(m3.c("surface"));
+        setContentView(web);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        if (!StartMenu.DEMO.equals(mode)) web.addJavascriptInterface(new Bridge(), "PlaytrailAndroid"); // not for someone else's site
+
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                if (sameSite(r.getUrl())) return false;
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, r.getUrl())); // external links: normal browser
+                } catch (Exception ignored) {
+                }
+                return true;
+            }
+
+            @Override
+            public void onPageCommitVisible(WebView v, String url) {
+                material(v);
+            }
+
+            @Override
+            public void onPageFinished(WebView v, String url) {
+                material(v);
+            }
+
+            @Override
+            public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
+                if (!r.isForMainFrame()) return;
+                // the phone's own server may still be starting; another server gets a few tries, then the menu
+                if (!StartMenu.LOCAL.equals(mode) && ++failures > 8) {
+                    toast("Niet bereikbaar: " + home);
+                    showMenu();
+                    return;
+                }
+                handler.postDelayed(() -> { if (v == web) load(v); }, 700);
+            }
+        });
+
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
+                if (fileCallback != null) fileCallback.onReceiveValue(null);
+                fileCallback = cb;
+                try {
+                    startActivityForResult(p.createIntent(), PICK_FILE);
+                } catch (Exception e) {
+                    fileCallback = null;
+                    return false;
+                }
+                return true;
+            }
+        });
+
+        // Blob downloads (backup, "Your year" picture): read the blob in the page and save it via the bridge.
+        web.setDownloadListener((url, ua, cd, mime, len) -> {
+            if (!url.startsWith("blob:") || StartMenu.DEMO.equals(mode)) {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+                return;
+            }
+            String js = "(async()=>{const u=" + JSONObject.quote(url) + ";"
+                    + "const a=document.querySelector('a[href=\"'+u+'\"]');"
+                    + "const b=await (await fetch(u)).blob();"
+                    + "const r=new FileReader();"
+                    + "r.onload=()=>PlaytrailAndroid.save(r.result.split(',')[1],(a&&a.download)||'playtrail-download',b.type||" + JSONObject.quote(mime) + ");"
+                    + "r.readAsDataURL(b);})()";
+            web.evaluateJavascript(js, null);
+        });
+
+        if (StartMenu.LOCAL.equals(mode)) startForegroundService(new Intent(this, ServerService.class));
+        load(web);
+    }
+
+    /** The service token goes with the first page only; Cloudflare then sets its own cookie for the rest. */
+    private void load(WebView v) {
+        v.loadUrl(home, StartMenu.REMOTE.equals(mode) ? MediaListener.cfHeaders(this) : new java.util.HashMap<>());
+    }
+
+    private boolean sameSite(Uri u) {
+        Uri h = Uri.parse(home);
+        return u.getHost() != null && u.getHost().equals(h.getHost()) && u.getPort() == h.getPort();
+    }
+
+    private void closeWeb() {
+        if (web != null) {
+            web.destroy();
+            web = null;
+        }
+    }
+
+    /** Lays the Material 3 sheet (assets/m3.css plus the phone's colours) over every page. */
+    private void material(WebView v) {
+        if (materialJs == null) {
+            String css = m3.cssVars() + asset("m3.css");
+            materialJs = "(function(c){var s=document.getElementById('pt-m3');if(!s){s=document.createElement('style');s.id='pt-m3';"
+                    + "(document.head||document.documentElement).appendChild(s)}if(s.textContent!==c)s.textContent=c})(" + JSONObject.quote(css) + ")";
+        }
+        v.evaluateJavascript(materialJs, null);
+    }
+
+    private String asset(String name) {
+        try (InputStream in = getAssets().open(name)) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+            return out.toString(StandardCharsets.UTF_8.name());
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private void paintSystemBars() {
+        int surface = m3.c("surface");
+        getWindow().setStatusBarColor(surface);
+        getWindow().setNavigationBarColor(m3.c("surface_container"));
+        if (m3.dark) return;
+        if (Build.VERSION.SDK_INT >= 30) {
+            int light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            getWindow().getInsetsController().setSystemBarsAppearance(light, light);
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        }
+    }
+
+    private class Bridge {
+        /** "Connect Spotify" on Home: make the API key, then open the one switch Android needs (notification access). */
+        @JavascriptInterface
+        public void connectMusic() {
+            if (!StartMenu.LOCAL.equals(mode)) {
+                toast("Meeluisteren werkt alleen als de server op deze telefoon draait");
+                return;
+            }
+            new Thread(() -> {
+                try {
+                    MediaListener.ensureToken(MainActivity.this);
+                } catch (Exception e) {
+                    toast("Koppelen mislukt: " + e.getMessage());
+                    return;
+                }
+                android.content.ComponentName cn = new android.content.ComponentName(MainActivity.this, MediaListener.class);
+                if (getSystemService(android.app.NotificationManager.class).isNotificationListenerAccessGranted(cn)) {
+                    toast("Spotify is gekoppeld. Wat je afspeelt verschijnt hier vanzelf.");
+                    return;
+                }
+                toast("Zet Playtrail aan om mee te luisteren");
+                startActivity(new Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+                        .putExtra(android.provider.Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, cn.flattenToString()));
+            }).start();
+        }
+
+        @JavascriptInterface
+        public void save(String base64, String name, String mime) {
+            try {
+                ContentValues cv = new ContentValues();
+                cv.put(MediaStore.Downloads.DISPLAY_NAME, name);
+                cv.put(MediaStore.Downloads.MIME_TYPE, mime == null || mime.isEmpty() ? "application/octet-stream" : mime);
+                Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+                try (OutputStream os = getContentResolver().openOutputStream(uri)) {
+                    os.write(Base64.decode(base64, Base64.DEFAULT));
+                }
+                toast("Opgeslagen in Downloads: " + name);
+            } catch (Exception e) {
+                toast("Opslaan mislukt: " + e.getMessage());
+            }
+        }
+    }
+
+    private void toast(String msg) {
+        runOnUiThread(() -> Toast.makeText(this, msg, Toast.LENGTH_LONG).show());
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        if (req == PICK_FILE && fileCallback != null) {
+            fileCallback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(res, data));
+            fileCallback = null;
+        }
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (web != null && web.canGoBack()) web.goBack();
+        else moveTaskToBack(true); // keep the server running
+    }
+}

@@ -23,7 +23,7 @@ export default {
   'Nothing played yet this month.': 'Deze maand nog niets gespeeld.', 'Nothing played yet this year.': 'Dit jaar nog niets gespeeld.',
   'listened': 'geluisterd', 'day in a row': 'dag op rij', 'days in a row': 'dagen op rij', 'record': 'record', 'Year overview': 'Jaaroverzicht',
   'Per day': 'Per dag', 'Last 26 weeks': 'Laatste 26 weken', 'Recently played': 'Laatst gespeeld', 'Now': 'Nu', 'Your {y}': 'Jouw {y}',
-  'Your year in music is ready': 'Je muziekjaar staat klaar', 'Connect your music': 'Koppel je muziek', 'Navidrome, Spotify, Tidal and more': 'Navidrome, Spotify, Tidal en meer',
+  'Your year in music is ready': 'Je muziekjaar staat klaar', 'Connect your music': 'Koppel je muziek', 'Connect Spotify': 'Koppel Spotify', 'One tap: Spotify and other music apps on this phone': 'Eén tik: Spotify en andere muziek-apps op deze telefoon', 'Navidrome, Spotify, Tidal and more': 'Navidrome, Spotify, Tidal en meer',
   'Import your history': 'Importeer je geschiedenis', 'From Last.fm, Spotify and others': 'Uit Last.fm, Spotify en andere',
   'Nothing in this period yet': 'Nog niets in deze periode', 'As soon as you listen to something, it shows up here.': 'Zodra je iets luistert, zie je het hier.',
   'Nothing played yet': 'Nog niets gespeeld', 'Your listens show up here as soon as they come in.': 'Wat je luistert, verschijnt hier zodra het binnenkomt.',

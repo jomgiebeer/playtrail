@@ -355,6 +355,24 @@ func TestTokenLabelIsClientAndNearDuplicateIgnored(t *testing.T) {
 	}
 }
 
+// The Android app sends for several players with one key, so the player in the payload names the listen.
+func TestPhoneKeyKeepsPlayerName(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	rr := e.do("POST", "/api/v1/tokens", strings.NewReader(`{"label":"`+PhoneKeyLabel+`"}`), map[string]string{"X-Playtrail": "1", "Content-Type": "application/json"})
+	var tk struct{ Token string }
+	json.Unmarshal(rr.Body.Bytes(), &tk)
+	body := `{"listen_type":"single","payload":[{"listened_at":1700000000,"track_metadata":{"artist_name":"Test Band","track_name":"Tune","additional_info":{"submission_client":"Spotify"}}}]}`
+	if rr := e.do("POST", "/apis/listenbrainz/1/submit-listens", strings.NewReader(body), map[string]string{"Authorization": "Token " + tk.Token, "Content-Type": "application/json"}); rr.Code != 200 {
+		t.Fatalf("submit: %d %s", rr.Code, rr.Body)
+	}
+	var client string
+	e.st.DB.QueryRow(`SELECT client FROM listens`).Scan(&client)
+	if client != "Spotify" {
+		t.Fatalf("client=%q, want the player from the payload", client)
+	}
+}
+
 func TestNavidromeSettingsStoreTokenNotPassword(t *testing.T) {
 	nd := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
