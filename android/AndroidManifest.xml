@@ -44,7 +44,7 @@
 
         <service
             android:name=".MediaListener"
-            android:label="Playtrail meeluisteren"
+            android:label="@string/listener"
             android:exported="true"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
@@ -55,7 +55,7 @@
         <!-- Quick Settings tile: home network sharing on/off -->
         <service
             android:name=".LanTile"
-            android:label="Thuisnetwerk"
+            android:label="@string/tile"
             android:icon="@drawable/ic_lan"
             android:exported="true"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">

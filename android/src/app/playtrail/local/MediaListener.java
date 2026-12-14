@@ -247,11 +247,11 @@ public class MediaListener extends NotificationListenerService {
             if (t != null) {
                 int code = post(t[0], "/1/submit-listens", new JSONObject().put("listen_type", payload.length() > 1 ? "import" : "single").put("payload", payload).toString(), "Token " + t[1], null, t[0].equals(BASE) ? null : cfHeaders(this));
                 ok = code / 100 == 2;
-                if (!ok) err = code / 100 == 3 ? "loginpagina voor de server (Cloudflare-token verlopen?)" : code == 401 ? "API-sleutel geweigerd" : "server gaf " + code;
+                if (!ok) err = code / 100 == 3 ? T.t("loginpagina voor de server (Cloudflare-token verlopen?)", "login page in front of the server (Cloudflare token expired?)") : code == 401 ? T.t("API-sleutel geweigerd", "API key refused") : T.t("server gaf ", "server returned ") + code;
             }
         } catch (Exception e) {
             Log.w(TAG, "submit failed, kept for later", e);
-            err = "niet bereikbaar";
+            err = T.t("niet bereikbaar", "not reachable");
         }
         // for the status line in the start menu
         android.content.SharedPreferences.Editor st = prefs(this).edit().putInt("st_queue", ok ? 0 : payload.length());
@@ -281,11 +281,11 @@ public class MediaListener extends NotificationListenerService {
         String last = p.getString("st_last", null), err = p.getString("st_err", null);
         int q = p.getInt("st_queue", 0);
         StringBuilder b = new StringBuilder();
-        if (last == null) b.append("Nog niets ingestuurd");
-        else b.append("Laatst ingestuurd: ").append(last).append(", ")
-                .append(new java.text.SimpleDateFormat("d MMM HH:mm", new java.util.Locale("nl")).format(new java.util.Date(p.getLong("st_time", 0))));
-        if (q > 0) b.append(" · ").append(q).append(" in wachtrij");
-        if (err != null) b.append(" · laatste poging: ").append(err);
+        if (last == null) b.append(T.t("Nog niets ingestuurd", "Nothing sent yet"));
+        else b.append(T.t("Laatst ingestuurd: ", "Last sent: ")).append(last).append(", ")
+                .append(new java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.getDefault()).format(new java.util.Date(p.getLong("st_time", 0))));
+        if (q > 0) b.append(" · ").append(q).append(T.t(" in wachtrij", " waiting"));
+        if (err != null) b.append(T.t(" · laatste poging: ", " · last try: ")).append(err);
         return b.toString();
     }
 
@@ -377,14 +377,14 @@ public class MediaListener extends NotificationListenerService {
         String[] login = new String[2];
         int code = post(base, "/api/v1/login", new JSONObject().put("Username", user).put("Password", password).toString(), null, login, extra);
         if (code / 100 == 3) throw new Exception(extra == null || extra.isEmpty()
-                ? "er staat een loginpagina voor je server (Cloudflare Access?): vul een service token in"
-                : "het service token wordt niet geaccepteerd");
-        if (code == 401) throw new Exception(user.isEmpty() ? "verkeerd wachtwoord (eigen account op de NAS? vul je gebruikersnaam in)" : "verkeerde gebruikersnaam of wachtwoord");
-        if (code == 429) throw new Exception("te veel pogingen, probeer het over een minuut opnieuw");
-        if (code != 200 || login[0] == null) throw new Exception("inloggen mislukt (" + code + ")");
+                ? T.t("er staat een loginpagina voor je server (Cloudflare Access?): vul een service token in", "there is a login page in front of your server (Cloudflare Access?): fill in a service token")
+                : T.t("het service token wordt niet geaccepteerd", "the service token is not accepted"));
+        if (code == 401) throw new Exception(user.isEmpty() ? T.t("verkeerd wachtwoord (eigen account op de NAS? vul je gebruikersnaam in)", "wrong password (your own account on the NAS? fill in your username)") : T.t("verkeerde gebruikersnaam of wachtwoord", "wrong username or password"));
+        if (code == 429) throw new Exception(T.t("te veel pogingen, probeer het over een minuut opnieuw", "too many tries, try again in a minute"));
+        if (code != 200 || login[0] == null) throw new Exception(T.t("inloggen mislukt (", "login failed (") + code + ")");
         String[] out = new String[2];
         code = post(base, "/api/v1/tokens", new JSONObject().put("Label", label).toString(), login[0], out, extra);
-        if (code != 200) throw new Exception("sleutel maken mislukt (" + code + ")");
+        if (code != 200) throw new Exception(T.t("sleutel maken mislukt (", "making the key failed (") + code + ")");
         return new JSONObject(out[1]).getString("token");
     }
 }

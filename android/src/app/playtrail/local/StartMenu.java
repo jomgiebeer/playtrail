@@ -57,58 +57,64 @@ final class StartMenu {
 
         ImageView logo = new ImageView(a);
         logo.setImageResource(a.getApplicationInfo().icon); // no generated R class in this Gradle-free build
+        logo.setBackground(m.shape(0, 14, 0, 0)); // the icon has square white corners: clip them round
+        logo.setClipToOutline(true);
         col.addView(logo, new LinearLayout.LayoutParams(m.px(56), m.px(56)));
-        col.addView(text("Welkom bij Playtrail", 32, m.c("on_surface"), false), margins(0, 24, 0, 8));
-        col.addView(text("Kies hoe je Playtrail wilt gebruiken. Je kunt dit later wijzigen: houd het app-icoon ingedrukt en kies Startmenu.",
+        col.addView(text(T.t("Welkom bij Playtrail", "Welcome to Playtrail"), 32, m.c("on_surface"), false), margins(0, 24, 0, 8));
+        col.addView(text(T.t("Kies hoe je Playtrail wilt gebruiken. Je kunt dit later wijzigen: houd het app-icoon ingedrukt en kies Startmenu.",
+                "Choose how you want to use Playtrail. You can change this later: press and hold the app icon and choose Start menu."),
                 16, m.c("on_surface_variant"), false), margins(0, 0, 0, 24));
 
         // 1: server on this phone
         LinearLayout localExtra = column();
-        pw = field(prefs.getString("password", null) == null ? "Wachtwoord (minimaal 8 tekens)" : "Nieuw wachtwoord (leeg = houden)",
+        pw = field(prefs.getString("password", null) == null ? T.t("Wachtwoord (minimaal 8 tekens)", "Password (at least 8 characters)") : T.t("Nieuw wachtwoord (leeg = houden)", "New password (empty = keep)"),
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         localExtra.addView(pw, margins(0, 16, 0, 0));
         lan = new Switch(a);
-        lan.setText("Bereikbaar in thuisnetwerk");
+        lan.setText(T.t("Bereikbaar in thuisnetwerk", "Reachable on your home network"));
         lan.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         lan.setTextColor(m.c("on_surface"));
         lan.setChecked(prefs.getBoolean("lan", false));
         lan.setThumbTintList(stateColors(m.c("on_primary"), m.c("outline")));
         lan.setTrackTintList(stateColors(m.c("primary"), m.c("outline_variant")));
         localExtra.addView(lan, margins(0, 16, 0, 0));
-        localExtra.addView(text("Andere apparaten openen dan http://<ip-van-telefoon>:" + ServerService.PORT
-                + ". Zet dit alleen aan op je eigen wifi.", 13, m.c("on_surface_variant"), false), margins(0, 4, 0, 0));
-        if (android.os.Build.VERSION.SDK_INT >= 33) localExtra.addView(textButton("Tegel toevoegen aan Snelle instellingen", v -> addTile()), margins(0, 8, 0, 0));
-        col.addView(card(0, "Op deze telefoon", "De server draait op je telefoon, geen NAS nodig. Spotify en andere muziek-apps luisteren vanzelf mee.", localExtra));
+        localExtra.addView(text(T.t("Andere apparaten openen dan http://<ip-van-telefoon>:", "Other devices then open http://<phone-ip>:") + ServerService.PORT
+                + T.t(". Zet dit alleen aan op je eigen wifi.", ". Only turn this on on your own Wi-Fi."), 13, m.c("on_surface_variant"), false), margins(0, 4, 0, 0));
+        if (android.os.Build.VERSION.SDK_INT >= 33) localExtra.addView(textButton(T.t("Tegel toevoegen aan Snelle instellingen", "Add tile to Quick Settings"), v -> addTile()), margins(0, 8, 0, 0));
+        col.addView(card(0, T.t("Op deze telefoon", "On this phone"), T.t("De server draait op je telefoon, geen NAS nodig. Spotify en andere muziek-apps luisteren vanzelf mee.",
+                "The server runs on your phone, no NAS needed. Spotify and other music apps are followed by themselves."), localExtra));
 
         // 2: own server
         LinearLayout remoteExtra = column();
-        url = field("Adres, bijv. http://192.168.1.10:4110", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        url = field(T.t("Adres, bijv. http://192.168.1.100:4110", "Address, e.g. http://192.168.1.100:4110"), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         url.setText(prefs.getString("url", ""));
         remoteExtra.addView(url, margins(0, 16, 0, 0));
         boolean linked = MediaListener.target(a) != null && REMOTE.equals(MediaListener.mode(a));
-        nasUser = field("Gebruikersnaam op je NAS (leeg = hoofdgebruiker)", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        nasUser = field(T.t("Gebruikersnaam op je NAS (leeg = hoofdgebruiker)", "Username on your NAS (empty = main user)"), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         nasUser.setText(prefs.getString("nas_user", ""));
         remoteExtra.addView(nasUser, margins(0, 12, 0, 0));
-        nasPw = field(linked ? "Telefoon is gekoppeld (wachtwoord = opnieuw koppelen)" : "Wachtwoord van je NAS (optioneel)",
+        nasPw = field(linked ? T.t("Telefoon is gekoppeld (wachtwoord = opnieuw koppelen)", "Phone is linked (password = link again)") : T.t("Wachtwoord van je NAS (optioneel)", "Password of your NAS (optional)"),
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         remoteExtra.addView(nasPw, margins(0, 12, 0, 0));
         // only for a server behind Cloudflare Access: a login page there would stop the app
-        cfId = field("Cloudflare Access Client ID (optioneel)", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        cfId = field(T.t("Cloudflare Access Client ID (optioneel)", "Cloudflare Access Client ID (optional)"), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         cfId.setText(prefs.getString("cf_id", ""));
         remoteExtra.addView(cfId, margins(0, 12, 0, 0));
-        cfSecret = field(prefs.getString("cf_secret", "").isEmpty() ? "Client Secret (optioneel)" : "Client Secret is ingesteld (leeg = houden)",
+        cfSecret = field(prefs.getString("cf_secret", "").isEmpty() ? T.t("Client Secret (optioneel)", "Client Secret (optional)") : T.t("Client Secret is ingesteld (leeg = houden)", "Client Secret is set (empty = keep)"),
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         remoteExtra.addView(cfSecret, margins(0, 12, 0, 0));
-        remoteExtra.addView(text("Met het wachtwoord wordt je telefoon een bron: wat je in Spotify en andere muziek-apps afspeelt, komt op je NAS. "
+        remoteExtra.addView(text(T.t("Met het wachtwoord wordt je telefoon een bron: wat je in Spotify en andere muziek-apps afspeelt, komt op je NAS. "
                 + "De app maakt daar een API-sleutel \"" + MediaListener.NAS_KEY_LABEL + "\" aan; het wachtwoord zelf wordt niet bewaard.",
+                "With the password your phone becomes a source: what you play in Spotify and other music apps shows up on your NAS. "
+                + "The app makes an API key \"" + MediaListener.NAS_KEY_LABEL + "\" there; the password itself is not stored."),
                 13, m.c("on_surface_variant"), false), margins(0, 4, 0, 0));
-        col.addView(card(1, "Mijn eigen server", "Je draait Playtrail al op een NAS of server. De app opent die.", remoteExtra), margins(0, 12, 0, 0));
+        col.addView(card(1, T.t("Mijn eigen server", "My own server"), T.t("Je draait Playtrail al op een NAS of server. De app opent die.", "You already run Playtrail on a NAS or server. The app opens it."), remoteExtra), margins(0, 12, 0, 0));
 
         // 3: demo
-        col.addView(card(2, "Demo bekijken", "Rondkijken met een verzonnen luistergeschiedenis. Er wordt niets opgeslagen.", null), margins(0, 12, 0, 0));
+        col.addView(card(2, T.t("Demo bekijken", "View the demo"), T.t("Rondkijken met een verzonnen luistergeschiedenis. Er wordt niets opgeslagen.", "Look around with a made-up listening history. Nothing is saved."), null), margins(0, 12, 0, 0));
 
         Button go = new Button(a);
-        go.setText("Doorgaan");
+        go.setText(T.t("Doorgaan", "Continue"));
         go.setAllCaps(false);
         go.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         go.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
@@ -173,7 +179,7 @@ final class StartMenu {
             String u = url.getText().toString().trim();
             if (!u.matches("(?i)https?://.*")) u = "http://" + u;
             if (!u.matches("(?i)https?://[^/\\s]+.*")) {
-                url.setError("Vul een adres in");
+                url.setError(T.t("Vul een adres in", "Fill in an address"));
                 return;
             }
             if (!u.endsWith("/")) u += "/";
@@ -181,7 +187,7 @@ final class StartMenu {
             if (secret.isEmpty()) secret = prefs.getString("cf_secret", "");
             if (id.isEmpty()) secret = ""; // no ID: no service token at all
             if (!id.isEmpty() && secret.isEmpty()) {
-                cfSecret.setError("Vul ook het Client Secret in");
+                cfSecret.setError(T.t("Vul ook het Client Secret in", "Fill in the Client Secret too"));
                 return;
             }
             prefs.edit().putString("cf_id", id).putString("cf_secret", secret).apply();
@@ -207,7 +213,7 @@ final class StartMenu {
 
     /** Makes the API key on your own server, so this phone becomes a source there; then asks for notification access. */
     private void linkNas(String u, String user, String password, java.util.Map<String, String> cf) {
-        Toast.makeText(a, "Koppelen met je server…", Toast.LENGTH_SHORT).show();
+        Toast.makeText(a, T.t("Koppelen met je server…", "Linking with your server…"), Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             try {
                 String tok = MediaListener.makeToken(u.replaceAll("/+$", ""), user, password, MediaListener.NAS_KEY_LABEL, cf);
@@ -215,16 +221,16 @@ final class StartMenu {
                 a.runOnUiThread(() -> {
                     ComponentName cn = new ComponentName(a, MediaListener.class);
                     if (!a.getSystemService(NotificationManager.class).isNotificationListenerAccessGranted(cn)) {
-                        Toast.makeText(a, "Zet Playtrail aan om mee te luisteren", Toast.LENGTH_LONG).show();
+                        Toast.makeText(a, T.t("Zet Playtrail aan om mee te luisteren", "Turn on Playtrail to follow your music"), Toast.LENGTH_LONG).show();
                         a.startActivity(new Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
                                 .putExtra(android.provider.Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, cn.flattenToString()));
                     } else {
-                        Toast.makeText(a, "Gekoppeld: je telefoon is nu een bron voor je NAS", Toast.LENGTH_LONG).show();
+                        Toast.makeText(a, T.t("Gekoppeld: je telefoon is nu een bron voor je NAS", "Linked: your phone is now a source for your NAS"), Toast.LENGTH_LONG).show();
                     }
                     finish();
                 });
             } catch (Exception ex) {
-                a.runOnUiThread(() -> nasPw.setError("Koppelen mislukt: " + ex.getMessage()));
+                a.runOnUiThread(() -> nasPw.setError(T.t("Koppelen mislukt: ", "Linking failed: ") + ex.getMessage()));
             }
         }).start();
     }
@@ -233,10 +239,10 @@ final class StartMenu {
     private void addTile() {
         android.app.StatusBarManager sb = a.getSystemService(android.app.StatusBarManager.class);
         int icon = a.getResources().getIdentifier("ic_lan", "drawable", a.getPackageName());
-        sb.requestAddTileService(new android.content.ComponentName(a, LanTile.class), "Thuisnetwerk",
+        sb.requestAddTileService(new android.content.ComponentName(a, LanTile.class), LanTile.label(),
                 android.graphics.drawable.Icon.createWithResource(a, icon), a.getMainExecutor(), result -> {
                     if (result == android.app.StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED)
-                        android.widget.Toast.makeText(a, "De tegel staat al in Snelle instellingen", android.widget.Toast.LENGTH_SHORT).show();
+                        android.widget.Toast.makeText(a, T.t("De tegel staat al in Snelle instellingen", "The tile is already in Quick Settings"), android.widget.Toast.LENGTH_SHORT).show();
                 });
     }
 
@@ -245,13 +251,13 @@ final class StartMenu {
         LinearLayout c = column();
         c.setPadding(m.px(16), m.px(16), m.px(16), m.px(8));
         c.setBackground(m.shape(m.c("surface_container"), 16, m.c("outline_variant"), 1));
-        c.addView(text("Meeluisteren", 22, m.c("on_surface"), false));
+        c.addView(text(T.t("Meeluisteren", "Listening along"), 22, m.c("on_surface"), false));
         c.addView(text(MediaListener.status(a), 14, m.c(a.getSharedPreferences("cfg", 0).contains("st_err") ? "error" : "on_surface_variant"), false), margins(0, 8, 0, 0));
         if (!batteryOk(a)) {
-            c.addView(text("Android kan het meeluisteren stilleggen als je de app een paar dagen niet opent.", 14, m.c("on_surface_variant"), false), margins(0, 12, 0, 0));
-            c.addView(textButton("Batterijbeheer uitzetten voor Playtrail", v -> askBattery(a)));
+            c.addView(text(T.t("Android kan het meeluisteren stilleggen als je de app een paar dagen niet opent.", "Android may stop following your music if you do not open the app for a few days."), 14, m.c("on_surface_variant"), false), margins(0, 12, 0, 0));
+            c.addView(textButton(T.t("Batterijbeheer uitzetten voor Playtrail", "Turn off battery optimisation for Playtrail"), v -> askBattery(a)));
         }
-        c.addView(text("Deze apps tellen mee:", 14, m.c("on_surface_variant"), false), margins(0, 12, 0, 0));
+        c.addView(text(T.t("Deze apps tellen mee:", "These apps count:"), 14, m.c("on_surface_variant"), false), margins(0, 12, 0, 0));
         for (String app : new java.util.TreeSet<>(MediaListener.APPS.values())) {
             Switch s = new Switch(a);
             s.setText(app);
@@ -294,9 +300,9 @@ final class StartMenu {
 
     /** Same rules as isWeakPassword in internal/server/config.go: the server refuses to start otherwise. */
     static String passwordProblem(String p) {
-        if (p.length() < 8) return "Minimaal 8 tekens";
+        if (p.length() < 8) return T.t("Minimaal 8 tekens", "At least 8 characters");
         if (Arrays.asList("change-this-password", "changeme", "password", "wachtwoord", "12345678", "123456789",
-                "admin123", "qwerty123").contains(p.trim().toLowerCase(Locale.ROOT))) return "Te makkelijk wachtwoord, kies een ander";
+                "admin123", "qwerty123").contains(p.trim().toLowerCase(Locale.ROOT))) return T.t("Te makkelijk wachtwoord, kies een ander", "Password too easy, choose another");
         return null;
     }
 

@@ -53,7 +53,7 @@ public class MainActivity extends Activity {
         if (!StartMenu.DEMO.equals(MediaListener.mode(this)) && !p.getBoolean("battery_asked", false) && !StartMenu.batteryOk(this)
                 && getSystemService(android.app.NotificationManager.class).isNotificationListenerAccessGranted(cn)) {
             p.edit().putBoolean("battery_asked", true).apply();
-            toast("Zodat het meeluisteren blijft werken als je de app een tijd niet opent");
+            toast(T.t("Zodat het meeluisteren blijft werken als je de app een tijd niet opent", "So following your music keeps working when you do not open the app for a while"));
             StartMenu.askBattery(this);
         }
     }
@@ -117,6 +117,8 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView v, String url) {
                 material(v);
+                // the web app starts in English; on a Dutch phone pick Dutch once, until changed in Settings
+                if (T.nl()) v.evaluateJavascript("if(!localStorage.getItem('playtrail-lang')){localStorage.setItem('playtrail-lang','nl');location.reload()}", null);
             }
 
             @Override
@@ -124,7 +126,7 @@ public class MainActivity extends Activity {
                 if (!r.isForMainFrame()) return;
                 // the phone's own server may still be starting; another server gets a few tries, then the menu
                 if (!StartMenu.LOCAL.equals(mode) && ++failures > 8) {
-                    toast("Niet bereikbaar: " + home);
+                    toast(T.t("Niet bereikbaar: ", "Not reachable: ") + home);
                     showMenu();
                     return;
                 }
@@ -222,22 +224,22 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void connectMusic() {
             if (!StartMenu.LOCAL.equals(mode)) {
-                toast("Meeluisteren werkt alleen als de server op deze telefoon draait");
+                toast(T.t("Meeluisteren werkt alleen als de server op deze telefoon draait", "Following your music only works when the server runs on this phone"));
                 return;
             }
             new Thread(() -> {
                 try {
                     MediaListener.ensureToken(MainActivity.this);
                 } catch (Exception e) {
-                    toast("Koppelen mislukt: " + e.getMessage());
+                    toast(T.t("Koppelen mislukt: ", "Linking failed: ") + e.getMessage());
                     return;
                 }
                 android.content.ComponentName cn = new android.content.ComponentName(MainActivity.this, MediaListener.class);
                 if (getSystemService(android.app.NotificationManager.class).isNotificationListenerAccessGranted(cn)) {
-                    toast("Spotify is gekoppeld. Wat je afspeelt verschijnt hier vanzelf.");
+                    toast(T.t("Spotify is gekoppeld. Wat je afspeelt verschijnt hier vanzelf.", "Spotify is connected. What you play shows up here by itself."));
                     return;
                 }
-                toast("Zet Playtrail aan om mee te luisteren");
+                toast(T.t("Zet Playtrail aan om mee te luisteren", "Turn on Playtrail to follow your music"));
                 startActivity(new Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
                         .putExtra(android.provider.Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, cn.flattenToString()));
             }).start();
@@ -253,9 +255,9 @@ public class MainActivity extends Activity {
                 try (OutputStream os = getContentResolver().openOutputStream(uri)) {
                     os.write(Base64.decode(base64, Base64.DEFAULT));
                 }
-                toast("Opgeslagen in Downloads: " + name);
+                toast(T.t("Opgeslagen in Downloads: ", "Saved in Downloads: ") + name);
             } catch (Exception e) {
-                toast("Opslaan mislukt: " + e.getMessage());
+                toast(T.t("Opslaan mislukt: ", "Saving failed: ") + e.getMessage());
             }
         }
     }

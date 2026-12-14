@@ -35,8 +35,8 @@ public class ServerService extends Service {
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
         Notification n = new Notification.Builder(this, "server")
                 .setSmallIcon(android.R.drawable.ic_media_play)
-                .setContentTitle("Playtrail draait")
-                .setContentText(lan() && lanAddress(this) != null ? "Ook in je netwerk: http://" + lanAddress(this) + ":" + PORT : "Alleen op deze telefoon")
+                .setContentTitle(T.t("Playtrail draait", "Playtrail is running"))
+                .setContentText(lan() && lanAddress(this) != null ? T.t("Ook in je netwerk: http://", "Also on your network: http://") + lanAddress(this) + ":" + PORT : T.t("Alleen op deze telefoon", "Only on this phone"))
                 .setContentIntent(open)
                 .setOngoing(true)
                 .build();

@@ -43,15 +43,19 @@ public class LanTile extends TileService {
         Tile t = getQsTile();
         if (t == null) return;
         boolean on = MediaListener.prefs(this).getBoolean("lan", false);
-        t.setLabel("Thuisnetwerk");
+        t.setLabel(label());
         if (!local()) {
             t.setState(Tile.STATE_UNAVAILABLE);
-            t.setSubtitle("Server niet op telefoon");
+            t.setSubtitle(T.t("Server niet op telefoon", "Server not on phone"));
         } else {
             t.setState(on ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
             String ip = ServerService.lanAddress(this);
-            t.setSubtitle(on ? (ip != null ? ip + ":" + ServerService.PORT : "Aan") : "Alleen deze telefoon");
+            t.setSubtitle(on ? (ip != null ? ip + ":" + ServerService.PORT : T.t("Aan", "On")) : T.t("Alleen deze telefoon", "Only this phone"));
         }
         t.updateTile();
+    }
+
+    static String label() {
+        return T.t("Thuisnetwerk", "Home network");
     }
 }
