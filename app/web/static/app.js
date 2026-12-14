@@ -29,7 +29,9 @@ function wrapCta(y, artists) {
 
 /** Home before the first listen: the two ways to get music in, and grey rows where the lists will be. */
 const startStep = (n, to, title, sub) => html`<a class="step" href="/settings" data-to="${to}"><span class="n">${n}</span><span class="tx"><b>${tr(title)}</b><small>${tr(sub)}</small></span>${ic('next')}</a>`;
-const steps = () => html`<div id="welcome">${startStep(1, 'keys', 'Connect your music', 'Navidrome, Spotify, Tidal and more')}${startStep(2, 'import', 'Import your history', 'From Last.fm, Spotify and others')}</div>`;
+// In the Android app, step 1 is one tap: it lets the app itself follow Spotify and other players on the phone.
+const phoneStep = () => html`<a class="step" role="button" tabindex="0" data-android-connect><span class="n">1</span><span class="tx"><b>${tr('Connect Spotify')}</b><small>${tr('One tap: Spotify and other music apps on this phone')}</small></span>${ic('next')}</a>`;
+const steps = () => html`<div id="welcome">${window.PlaytrailAndroid ? phoneStep() : startStep(1, 'keys', 'Connect your music', 'Navidrome, Spotify, Tidal and more')}${startStep(2, 'import', 'Import your history', 'From Last.fm, Spotify and others')}</div>`;
 const ghosts = (kind) => html`<div class="ghosts ${kind}" aria-hidden="true">${[60, 44, 52, 32, 40].map((w, i) => html`<div style="opacity:${1 - i * 0.17}"><span>${i + 1}</span><i></i><i style="width:${w}%"></i></div>`)}</div>`;
 
 /** "11:28 · Friday 11 December" above Home; ticks along every minute. */
@@ -339,6 +341,7 @@ function slideIn(dir) {
 const side = (order, from, to) => (order.indexOf(to) < order.indexOf(from) ? -1 : 1);
 
 document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-android-connect]')) { e.preventDefault(); window.PlaytrailAndroid.connectMusic(); return; }
   const dayCell = e.target.closest('[data-day]');
   if (dayCell) {
     if (lastPtr === 'touch' && armed !== dayCell) { armed = dayCell; const r = dayCell.getBoundingClientRect(); showTip(dayCell.dataset.tip + ' · ' + tr('tap again'), r.left + r.width / 2, r.top); clearTimeout(tipTimer); tipTimer = setTimeout(hideTip, 3500); return; } // a 10 px square: look first, open on the second tap

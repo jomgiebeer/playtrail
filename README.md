@@ -142,6 +142,15 @@ PLAYTRAIL_DATA_DIR=./data PLAYTRAIL_PASSWORD='...' ./playtrail serve
 
 </details>
 
+<details>
+<summary><b>Android app</b></summary>
+
+The Android app sends what you play on your phone (Spotify, YouTube Music, Tidal and more) to your Playtrail, or runs Playtrail on the phone itself. It follows your phone's language, English or Dutch. See [android/README.md](android/README.md) for the download and how it works.
+
+![The Android app: the start menu, Home and the charts](docs/screenshots/android.png)
+
+</details>
+
 ## Plans
 
 Next up are genres and a recap every month. After that come milestones, and maybe a way to compare your taste with someone else's. Missing something? [Send in your idea](https://github.com/limcrfudeag51/playtrail/issues/new?template=feature.yml) or start a thread in [Discussions](https://github.com/limcrfudeag51/playtrail/discussions).

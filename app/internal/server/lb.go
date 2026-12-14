@@ -117,6 +117,9 @@ func dupWindow(durationSec int) int64 {
 	return int64(durationSec) + 30
 }
 
+// PhoneKeyLabel is the name of the API key the Android app makes for itself (see android/.../MediaListener.java).
+const PhoneKeyLabel = "Playtrail Android"
+
 // isRelayName: keys named after a relay carry the real source in the payload, so the key name must not win.
 func isRelayName(l string) bool {
 	l = strings.ToLower(strings.NewReplacer("-", "", " ", "", "_", "").Replace(l))
@@ -156,7 +159,8 @@ func (s *Server) lbSubmit(w http.ResponseWriter, r *http.Request) {
 		sent := l.Client
 		viaNavidrome := strings.EqualFold(sent, "navidrome") || strings.EqualFold(label, "navidrome")
 		// the key's name wins ("Sonora" stays "Sonora"), except for a relay such as multi-scrobbler
-		if label != "" && !isRelayName(label) {
+		// the Android app's key covers several players, so its listens keep the app named in the payload
+		if label != "" && !isRelayName(label) && label != PhoneKeyLabel {
 			l.Client = label
 		}
 		// when it comes through a relay, the payload knows better than the key where it was played

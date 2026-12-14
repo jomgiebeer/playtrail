@@ -29,9 +29,9 @@ async function act(btn, fn, done) {
 
 const bad = (what, msg) => html`<div class="warn" role="alert"><div><b>${tr('{what} failed to load.', { what: tr(what) })}</b><div>${msg}</div></div><button class="btn ghost" type="button" data-reload>${tr('Try again')}</button></div>`;
 
-const CARD_IC = { 'tokens-card': 'key', 'nd-card': 'navidrome', 'img-card': 'image', 'imp-card': 'inbox', 'dup-card': 'copy', 'bk-card': 'box', 'view-card': 'palette', 'upd-card': 'refresh', 'apps-card': 'music', 'users-card': 'users', 'acc-card': 'user' };
+const CARD_IC = { 'phone-card': 'phone', 'tokens-card': 'key', 'nd-card': 'navidrome', 'img-card': 'image', 'imp-card': 'inbox', 'dup-card': 'copy', 'bk-card': 'box', 'view-card': 'palette', 'upd-card': 'refresh', 'apps-card': 'music', 'users-card': 'users', 'acc-card': 'user' };
 /** The parts of the page: [section, card id, title], per group. */
-const GROUPS = [['app', 'General', [['display', 'view-card', 'Display'], ['apps', 'apps-card', 'Apps'], ['updates', 'upd-card', 'Updates']]], ['connect', 'Connect', [['keys', 'tokens-card', 'API keys'], ['navidrome', 'nd-card', 'Navidrome']]],
+const GROUPS = [['app', 'General', [['display', 'view-card', 'Display'], ['apps', 'apps-card', 'Apps'], ['updates', 'upd-card', 'Updates']]], ['connect', 'Connect', [['phone', 'phone-card', 'This phone'], ['keys', 'tokens-card', 'API keys'], ['navidrome', 'nd-card', 'Navidrome']]],
   ['data', 'Data', [['pictures', 'img-card', 'Pictures'], ['import', 'imp-card', 'Import'], ['duplicates', 'dup-card', 'Duplicates'], ['backup', 'bk-card', 'Backup']]],
   ['access', 'Access', [['account', 'acc-card', 'Account'], ['users', 'users-card', 'Users']]]];
 const SEC_OF = Object.fromEntries(GROUPS.flatMap(([, , xs]) => xs.map(([s, c]) => [c, s])));
@@ -53,6 +53,16 @@ function appRow(a) {
   const opts = [...new Map([...KNOWN, ...(same ? [] : [now])].filter((n) => n.toLowerCase() !== a.name.toLowerCase()).map((n) => [n.toLowerCase(), n])).values()];
   return srow(own, html`<select class="field" data-app="${a.name}" aria-label="${tr('Show {app} as', { app: own })}"><option value="">${tr('Its own name')}</option>${opts.map((n) => html`<option value="${n}" ${n === now ? 'selected' : ''}>${n}</option>`)}</select>`, plural(a.count, 'listen', 'listens'));
 }
+/** Inside the Android app: its own settings (which apps count, battery, home network), read from the app itself. */
+const phoneState = () => { try { return typeof window.PlaytrailAndroid?.phone === 'function' ? JSON.parse(window.PlaytrailAndroid.phone()) : null; } catch { return null; } };
+const tgl = (id, on, label, attr = '') => html`<button type="button" role="switch" class="tgl" ${raw(id ? `id="${id}"` : '')} ${raw(attr)} aria-checked="${String(on)}" aria-label="${label}"><i></i></button>`;
+const phoneCard = (p) => card('phone-card', 'This phone', html`<span class="${p.error ? 'danger-t' : ''}">${p.status}</span>`, html`
+      ${srow('Follow your music', p.listening ? html`<span class="muted">${tr('On')}</span>` : html`<button class="btn" type="button" id="phnotif">${ic('plug')}${tr('Turn on')}</button>`, 'Playtrail sees which song plays through the media notification of Spotify and other apps.')}
+      ${p.battery ? '' : srow('Battery optimisation', html`<button class="btn ghost" type="button" id="phbatt">${tr('Turn off')}</button>`, 'Otherwise Android may stop following your music when you do not open the app for a few days.')}
+      ${p.local ? srow('Home network', tgl('phlan', p.lan, tr('Home network')), p.lan && p.address ? tr('Other devices on your Wi-Fi open http://{a}', { a: p.address }) : 'Let other devices on your Wi-Fi open Playtrail on this phone. Only turn this on at home.') : ''}
+      <div class="sub"><h4>${tr('Apps that count')}</h4><p>${tr('What you play in these apps is added to your history.')}</p></div>
+      ${(p.apps || []).map((a) => html`<div class="srow"><div><h4>${a.name}</h4></div>${tgl('', a.on, a.name, `data-phapp="${esc(a.name)}"`)}</div>`)}
+      <div class="sub"><h4>${tr('Server')}</h4><p>${tr(p.local ? 'Playtrail runs on this phone.' : 'This phone sends to your own server.')}</p><div class="inline"><button class="btn ghost" type="button" id="phmenu">${ic('gear')}${tr('Change server')}</button></div></div>`, p.listening ? 'On' : 'Off');
 const group = (id, title, cards) => html`<section class="sgroup" id="${id}" data-g="${id}" aria-labelledby="${id}-h"><h2 class="grp" id="${id}-h">${tr(title)}</h2><div class="sgrid">${cards}</div></section>`;
 
 export async function settingsPage(win = false) {
@@ -62,8 +72,8 @@ export async function settingsPage(win = false) {
   const url = location.origin + '/apis/listenbrainz/1';
   const imp = Array.isArray(importers) ? importers : [];
   lay = win ? 'side' : layout();
-  const showUpdates = Boolean(me.admin && me.updates !== false);
-  const groups = GROUPS.map(([g, label, xs]) => [g, label, xs.filter(([sec]) => (sec !== 'users' || people) && (sec !== 'updates' || showUpdates))]);
+  const showUpdates = Boolean(me.admin && me.updates !== false), phone = phoneState();
+  const groups = GROUPS.map(([g, label, xs]) => [g, label, xs.filter(([sec]) => (sec !== 'users' || people) && (sec !== 'updates' || showUpdates) && (sec !== 'phone' || phone))]);
   if (!groups.some(([, , xs]) => xs.some(([sec]) => sec === cur))) cur = 'display';
   return { title: tr('Settings'), body: html`<div class="sset l-${lay}${win ? ' win' : ''}"><h1 class="ttl">${tr('Settings')}</h1>
     <div class="stabs" role="tablist" aria-label="${tr('Settings')}"><i class="sbar" aria-hidden="true"></i>${groups.map(([g, label, xs]) => html`<button type="button" role="tab" data-sg="${g}" data-first="${xs[0][0]}">${tr(label)}${g === 'app' ? raw('<i class="udot" aria-hidden="true"></i>') : ''}</button>`)}</div>
@@ -86,6 +96,7 @@ export async function settingsPage(win = false) {
       <div class="srow"><div class="updstate" id="updstate" aria-live="polite"></div><button type="button" class="btn ghost" id="updnow">${ic('refresh')}${tr('Check now')}</button></div>
       <div class="updnotes" id="updnotes" hidden></div>`) : ''}`)}
     ${group('connect', 'Connect', html`
+    ${phone ? phoneCard(phone) : ''}
     ${card('tokens-card', 'API keys', html`${tr('Use a key to send what you listen to to Playtrail (for example with multi-scrobbler). Address:')} <span class="code">${url}</span>`, Array.isArray(tokens) ? html`
       <div class="list" id="tokens">${tokenRows(tokens)}</div>
       <form class="inline" id="newtoken"><input class="field" name="label" placeholder="${tr('Name, e.g. multi-scrobbler')}" required maxlength="60" aria-label="${tr('Name of the key')}" autocomplete="off"><button class="btn" type="submit">${ic('plus')}${tr('Create key')}</button></form>
@@ -269,6 +280,13 @@ export async function settingsPage(win = false) {
       const b = e.currentTarget, on = b.getAttribute('aria-checked') !== 'true';
       b.setAttribute('aria-checked', String(on)); setUpdates(on); updState(); toast(tr('Saved'));
     });
+    const ph = window.PlaytrailAndroid, flip = (b) => { const on = b.getAttribute('aria-checked') !== 'true'; b.setAttribute('aria-checked', String(on)); return on; };
+    if (phone) document.addEventListener('playtrail:phone', () => { if (root.isConnected) refresh(); }, { once: true }); // back from an Android screen: show what changed there
+    $('#phnotif')?.addEventListener('click', () => ph.connectMusic());
+    $('#phbatt')?.addEventListener('click', () => ph.askBattery());
+    $('#phmenu')?.addEventListener('click', () => ph.openMenu());
+    $('#phlan')?.addEventListener('click', (e) => { ph.setLan(flip(e.currentTarget)); toast(tr('Playtrail restarts…')); setTimeout(() => location.reload(), 4000); });
+    document.querySelectorAll('[data-phapp]').forEach((b) => b.addEventListener('click', () => { ph.setApp(b.dataset.phapp, flip(b)); toast(tr('Saved')); }));
     $('#banner')?.addEventListener('click', (e) => {
       const b = e.currentTarget, on = b.getAttribute('aria-checked') !== 'true';
       b.setAttribute('aria-checked', String(on)); setBanner(on ? 'on' : 'off'); toast(tr('Saved'));

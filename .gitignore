@@ -31,3 +31,8 @@ skills-lock.json
 # Own design notes and logo sources: keep them local, never upload
 /design/
 /docs/DESIGN.md
+
+# Android app: build output and the signing key stay local
+/android/build/
+*.keystore
+*.jks

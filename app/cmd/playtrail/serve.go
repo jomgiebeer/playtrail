@@ -77,7 +77,8 @@ func serve() error {
 		return err
 	}
 	defer hub.Close()
-	hs := &http.Server{Addr: ":" + cfg.Port, Handler: hub, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second}
+	// PLAYTRAIL_HOST (e.g. 127.0.0.1) limits who can connect; empty means all interfaces.
+	hs := &http.Server{Addr: os.Getenv("PLAYTRAIL_HOST") + ":" + cfg.Port, Handler: hub, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second}
 	go func() {
 		sig := make(chan os.Signal, 1)
 		signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)

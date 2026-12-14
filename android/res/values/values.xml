@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="menu">Start menu</string>
+    <string name="listener">Playtrail listening along</string>
+    <!-- Material You colours on Android 12+ (DayNight follows the phone), no title bar: the page has its own -->
+    <style name="App" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
+</resources>
