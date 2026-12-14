@@ -145,7 +145,7 @@ PLAYTRAIL_DATA_DIR=./data PLAYTRAIL_PASSWORD='...' ./playtrail serve
 <details>
 <summary><b>Android app</b></summary>
 
-The Android app sends what you play on your phone (Spotify, YouTube Music, Tidal and more) to your Playtrail, or runs Playtrail on the phone itself. It follows your phone's language, English or Dutch. See [android/README.md](android/README.md) for the download and how it works.
+The Android app sends what you play on your phone (Spotify, YouTube Music, Tidal and more) to your Playtrail, or runs Playtrail on the phone itself. It follows your phone's language, English or Dutch. Download `playtrail.apk` from the [latest release](https://github.com/limcrfudeag51/playtrail/releases/latest) or see [android/README.md](android/README.md) for how it works.
 
 ![The Android app: the start menu, Home and the charts](docs/screenshots/android.png)
 

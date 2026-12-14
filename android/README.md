@@ -7,7 +7,7 @@
 
 _Playtrail for Android: everything you play on your phone, on your trail._
 
-[![Download APK](https://img.shields.io/badge/download-APK-c91432?style=for-the-badge)](https://github.com/jomgiebeer/playtrail/releases/latest)
+[![Download APK](https://img.shields.io/badge/download-APK-c91432?style=for-the-badge)](https://github.com/limcrfudeag51/playtrail/releases/latest)
 [![Android 10+](https://img.shields.io/badge/android-10%2B-1d1d1f?style=for-the-badge)](#install)
 [![AGPL-3.0 license](https://img.shields.io/badge/license-AGPL--3.0-1d1d1f?style=for-the-badge)](../LICENSE)
 
@@ -67,7 +67,7 @@ Press and hold the app icon and choose **Start menu** to come back to these choi
 
 ## Install
 
-1. On your phone, download `playtrail.apk` from the [latest release](https://github.com/jomgiebeer/playtrail/releases/latest) and open it. Android asks once to allow installing from your browser.
+1. On your phone, download `playtrail.apk` from the [latest release](https://github.com/limcrfudeag51/playtrail/releases/latest) and open it. Android asks once to allow installing from your browser.
 2. Open Playtrail and choose how you want to use it.
 3. Tap **Connect Spotify** on Home, or **Continue** in the start menu, and allow notification access for Playtrail.
 

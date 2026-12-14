@@ -3,11 +3,38 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 ROOT="$(pwd)/.."
-export JAVA_HOME="${JAVA_HOME:-/c/Program Files/Eclipse Adoptium/jdk-17.0.21.10002-hotspot}"
-export PATH="$JAVA_HOME/bin:/c/Program Files/Go/bin:$PATH"
-SDK="${ANDROID_HOME:-$LOCALAPPDATA/Android/Sdk}"
-BT="$SDK/build-tools/35.0.0"
-JAR="$SDK/platforms/android-35/android.jar"
+
+SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-${LOCALAPPDATA:-}/Android/Sdk}}"
+[ -n "$SDK" ] && [ -d "$SDK" ] || { echo "ANDROID_HOME is not set or does not exist" >&2; exit 1; }
+
+BT="${ANDROID_BUILD_TOOLS:-}"
+if [ -z "$BT" ]; then
+  if [ -d "$SDK/build-tools/35.0.0" ]; then
+    BT="$SDK/build-tools/35.0.0"
+  else
+    BT="$(ls -d "$SDK"/build-tools/* 2>/dev/null | sort -V | tail -n1)"
+  fi
+fi
+
+JAR="${ANDROID_JAR:-}"
+if [ -z "$JAR" ]; then
+  if [ -f "$SDK/platforms/android-35/android.jar" ]; then
+    JAR="$SDK/platforms/android-35/android.jar"
+  else
+    JAR="$(ls -d "$SDK"/platforms/android-*/android.jar 2>/dev/null | sort -V | tail -n1)"
+  fi
+fi
+
+EXE="" BAT=""
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*)
+    EXE=".exe"
+    BAT=".bat"
+    export JAVA_HOME="${JAVA_HOME:-/c/Program Files/Eclipse Adoptium/jdk-17.0.21.10002-hotspot}"
+    export PATH="$JAVA_HOME/bin:/c/Program Files/Go/bin:$PATH"
+    ;;
+esac
+
 OUT="$(pwd)/build"
 rm -rf "$OUT/apk" && mkdir -p "$OUT/apk/res/mipmap-xxxhdpi" "$OUT/apk/classes" "$OUT/apk/lib/arm64-v8a"
 
@@ -18,19 +45,26 @@ rm -rf "$OUT/apk" && mkdir -p "$OUT/apk/res/mipmap-xxxhdpi" "$OUT/apk/classes" "
 # 2. Resources + manifest
 cp -r res/. "$OUT/apk/res/"
 cp "$ROOT/app/web/static/icons/icon-192.png" "$OUT/apk/res/mipmap-xxxhdpi/ic_launcher.png"
-"$BT/aapt2.exe" compile --dir "$OUT/apk/res" -o "$OUT/apk/res.zip"
-"$BT/aapt2.exe" link -I "$JAR" --manifest AndroidManifest.xml -A assets -o "$OUT/apk/base.apk" "$OUT/apk/res.zip"
+"$BT/aapt2$EXE" compile --dir "$OUT/apk/res" -o "$OUT/apk/res.zip"
+"$BT/aapt2$EXE" link -I "$JAR" --manifest AndroidManifest.xml -A assets -o "$OUT/apk/base.apk" "$OUT/apk/res.zip"
 
 # 3. Java -> dex
 javac -encoding UTF-8 -source 11 -target 11 -nowarn -classpath "$JAR" -d "$OUT/apk/classes" $(find src -name '*.java')
-"$BT/d8.bat" --release --min-api 29 --lib "$JAR" --output "$OUT/apk" $(find "$OUT/apk/classes" -name '*.class')
+"$BT/d8$BAT" --release --min-api 29 --lib "$JAR" --output "$OUT/apk" $(find "$OUT/apk/classes" -name '*.class')
 
 # 4. Add dex + native lib, align, sign
 (cd "$OUT/apk" && jar -u -M -f base.apk classes.dex lib/arm64-v8a/libplaytrail.so)
-"$BT/zipalign.exe" -f -p 4 "$OUT/apk/base.apk" "$OUT/apk/aligned.apk"
+"$BT/zipalign$EXE" -f -p 4 "$OUT/apk/base.apk" "$OUT/apk/aligned.apk"
+
 KS="$(pwd)/playtrail.keystore"
-[ -f "$KS" ] || keytool -genkeypair -keystore "$KS" -alias playtrail -keyalg RSA -keysize 2048 -validity 10000 \
-  -storepass playtrail -keypass playtrail -dname "CN=Playtrail local build" >/dev/null
-"$BT/apksigner.bat" sign --ks "$KS" --ks-pass pass:playtrail --out "$OUT/playtrail.apk" "$OUT/apk/aligned.apk"
-"$BT/apksigner.bat" verify "$OUT/playtrail.apk"
+KS_PASS="${ANDROID_KEYSTORE_PASS:-playtrail}"
+KS_ALIAS="${ANDROID_KEY_ALIAS:-playtrail}"
+if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+  printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$KS"
+elif [ ! -f "$KS" ]; then
+  keytool -genkeypair -keystore "$KS" -alias "$KS_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 \
+    -storepass "$KS_PASS" -keypass "$KS_PASS" -dname "CN=Playtrail local build" >/dev/null
+fi
+"$BT/apksigner$BAT" sign --ks "$KS" --ks-key-alias "$KS_ALIAS" --ks-pass "pass:$KS_PASS" --out "$OUT/playtrail.apk" "$OUT/apk/aligned.apk"
+"$BT/apksigner$BAT" verify "$OUT/playtrail.apk"
 ls -la "$OUT/playtrail.apk"
