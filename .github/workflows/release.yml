@@ -36,10 +36,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
       - name: Sync Runtipi store
-        if: ${{ secrets.RUNTIPI_STORE_TOKEN != '' }}
         env:
           GH_TOKEN: ${{ secrets.RUNTIPI_STORE_TOKEN }}
         run: |
+          [ -n "$GH_TOKEN" ] || exit 0
           gh api repos/limcrfudeag51/runtipi-apps/dispatches \
             -f event_type=playtrail-release \
             -f "client_payload[tag]=$GITHUB_REF_NAME"
