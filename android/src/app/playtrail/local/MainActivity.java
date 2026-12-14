@@ -47,6 +47,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (web != null) web.evaluateJavascript("document.dispatchEvent(new Event('playtrail:phone'))", null); // Settings → This phone shows what changed in Android
         // once, when listening is set up (also after coming back from the notification access screen)
         android.content.SharedPreferences p = MediaListener.prefs(this);
         android.content.ComponentName cn = new android.content.ComponentName(this, MediaListener.class);
@@ -223,13 +224,10 @@ public class MainActivity extends Activity {
         /** "Connect Spotify" on Home: make the API key, then open the one switch Android needs (notification access). */
         @JavascriptInterface
         public void connectMusic() {
-            if (!StartMenu.LOCAL.equals(mode)) {
-                toast(T.t("Meeluisteren werkt alleen als de server op deze telefoon draait", "Following your music only works when the server runs on this phone"));
-                return;
-            }
+            boolean local = StartMenu.LOCAL.equals(mode); // with your own server the key was made when linking
             new Thread(() -> {
                 try {
-                    MediaListener.ensureToken(MainActivity.this);
+                    if (local) MediaListener.ensureToken(MainActivity.this);
                 } catch (Exception e) {
                     toast(T.t("Koppelen mislukt: ", "Linking failed: ") + e.getMessage());
                     return;
@@ -243,6 +241,59 @@ public class MainActivity extends Activity {
                 startActivity(new Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
                         .putExtra(android.provider.Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, cn.flattenToString()));
             }).start();
+        }
+
+        /** Settings → This phone: the state of the native parts, as JSON. */
+        @JavascriptInterface
+        public String phone() {
+            try {
+                android.content.SharedPreferences p = MediaListener.prefs(MainActivity.this);
+                if (!p.getBoolean("web_phone", false)) p.edit().putBoolean("web_phone", true).apply(); // the start menu no longer needs its own copy
+                org.json.JSONArray apps = new org.json.JSONArray();
+                for (String app : new java.util.TreeSet<>(MediaListener.APPS.values()))
+                    apps.put(new org.json.JSONObject().put("name", app).put("on", MediaListener.appOn(MainActivity.this, app)));
+                boolean local = StartMenu.LOCAL.equals(mode);
+                return new org.json.JSONObject()
+                        .put("mode", mode)
+                        .put("status", MediaListener.status(MainActivity.this))
+                        .put("error", p.contains("st_err"))
+                        .put("listening", getSystemService(android.app.NotificationManager.class)
+                                .isNotificationListenerAccessGranted(new android.content.ComponentName(MainActivity.this, MediaListener.class)))
+                        .put("battery", StartMenu.batteryOk(MainActivity.this))
+                        .put("local", local)
+                        .put("lan", local && p.getBoolean("lan", false))
+                        .put("address", local && ServerService.lanAddress(MainActivity.this) != null ? ServerService.lanAddress(MainActivity.this) + ":" + ServerService.PORT : JSONObject.NULL)
+                        .put("apps", apps).toString();
+            } catch (org.json.JSONException e) {
+                return "{}";
+            }
+        }
+
+        @JavascriptInterface
+        public void setApp(String app, boolean on) {
+            android.content.SharedPreferences p = MediaListener.prefs(MainActivity.this);
+            java.util.Set<String> off = new java.util.HashSet<>(p.getStringSet("apps_off", java.util.Collections.emptySet()));
+            if (on) off.remove(app);
+            else off.add(app);
+            p.edit().putStringSet("apps_off", off).apply();
+        }
+
+        /** Home network: lets other devices on the Wi-Fi open the server on this phone. The server restarts. */
+        @JavascriptInterface
+        public void setLan(boolean on) {
+            if (!StartMenu.LOCAL.equals(mode)) return;
+            MediaListener.prefs(MainActivity.this).edit().putBoolean("lan", on).commit(); // commit: the restarted server reads it right away
+            startForegroundService(new Intent(MainActivity.this, ServerService.class).setAction(ServerService.RESTART));
+        }
+
+        @JavascriptInterface
+        public void askBattery() {
+            runOnUiThread(() -> StartMenu.askBattery(MainActivity.this));
+        }
+
+        @JavascriptInterface
+        public void openMenu() {
+            runOnUiThread(() -> startActivity(new Intent(MainActivity.this, MainActivity.class).setAction(MENU)));
         }
 
         @JavascriptInterface

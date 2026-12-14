@@ -31,7 +31,7 @@ _The start menu, Home and the charts, in the demo with a made-up history._
 - **Works with your music apps:** Spotify, YouTube Music, Tidal, Deezer, Apple Music, SoundCloud, Amazon Music and TuneIn. Regular YouTube videos are never counted.
 - **Your NAS or your phone:** send your listens to Playtrail on your own server, or run Playtrail on the phone itself.
 - **Works behind Cloudflare Access**, and for every user on a shared server.
-- **Made to feel native:** Material You colours, a Quick Settings tile, and English + Dutch, following your phone's language.
+- **Made to feel native:** Material You colours, its own part in Settings, and English + Dutch, following your phone's language.
 
 ## What it does
 
@@ -53,11 +53,15 @@ If you are not the main user on the server, fill in your username too. If the se
 
 ### Playtrail on the phone itself
 
-No NAS? Choose **On this phone**. The same Playtrail server runs on the phone, with your history stored on the phone. Turn on the **Home network** tile in Quick Settings to open it from a computer on your Wi-Fi at port 4110; it is off by default.
+No NAS? Choose **On this phone**. The same Playtrail server runs on the phone, with your history stored on the phone. Turn on **Home network** in **Settings → This phone** to open it from a computer on your Wi-Fi at port 4110; it is off by default.
 
-### Listening along
+### Settings → This phone
 
-Under **Listening along** in the start menu you see the last song sent and when, or why it did not go through. Each app has its own switch, so you can leave out a podcast app or a radio app. The app asks once to skip battery optimisation, so Android does not stop it in the background.
+Inside the app, Playtrail's own Settings get a part **This phone** under **Connect**. There you see the last song sent and when, or why it did not go through. Each app has its own switch, so you can leave out a podcast app or a radio app. You also turn on following your music, battery optimisation and **Home network** there, and **Change server** brings you back to the start menu. The part is only there inside the app, not in a browser.
+
+The app asks once to skip battery optimisation, so Android does not stop it in the background.
+
+On a server older than this change, **Listening along** in the start menu shows the same status and switches instead.
 
 Press and hold the app icon and choose **Start menu** to come back to these choices. **View the demo** shows the app with a made-up history; nothing is saved.
 
@@ -72,7 +76,7 @@ It needs Android 10 or newer on a 64-bit ARM phone (almost every phone from 2019
 <details>
 <summary><b>Does it not work?</b></summary>
 
-Open the start menu: **Listening along** shows the last error.
+Open **Settings → This phone**: it shows the last error. If Settings do not open at all, use the start menu (press and hold the app icon).
 
 - `login page in front of the server`: the server is behind Cloudflare Access. Fill in a service token, or ask the owner to renew it.
 - `wrong password (your own account on the NAS? ...)`: fill in your username.
@@ -112,7 +116,8 @@ Tested by hand on a Samsung Galaxy S25 Ultra (Android 16) with Spotify, against 
 | Status line in the start menu | Shows the last song sent and when |
 | Switching Spotify off, then on | Nothing is sent while off, also not the song that is playing; sent again after |
 | Battery optimisation | Asked once; after you allow it the button is gone |
-| **Home network** tile | Turns sharing on and off; grey when the app uses your own server |
+| **This phone** in Settings | Shows the status; app switches, battery, notification access, home network and **Change server** call the app (in a browser with the app simulated) |
+| Start menu on a server without **This phone** | Still shows **Listening along** |
 | Phone in Dutch, app set to English | All text follows the language |
 | Regular YouTube video | Not counted |
 

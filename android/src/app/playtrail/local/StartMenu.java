@@ -38,7 +38,6 @@ final class StartMenu {
     private final View[] extras = new View[3];
     private int sel;
     private EditText pw, url, nasUser, nasPw, cfId, cfSecret;
-    private Switch lan;
 
     StartMenu(Activity a, M3 m, Runnable done) {
         this.a = a;
@@ -70,17 +69,6 @@ final class StartMenu {
         pw = field(prefs.getString("password", null) == null ? T.t("Wachtwoord (minimaal 8 tekens)", "Password (at least 8 characters)") : T.t("Nieuw wachtwoord (leeg = houden)", "New password (empty = keep)"),
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         localExtra.addView(pw, margins(0, 16, 0, 0));
-        lan = new Switch(a);
-        lan.setText(T.t("Bereikbaar in thuisnetwerk", "Reachable on your home network"));
-        lan.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        lan.setTextColor(m.c("on_surface"));
-        lan.setChecked(prefs.getBoolean("lan", false));
-        lan.setThumbTintList(stateColors(m.c("on_primary"), m.c("outline")));
-        lan.setTrackTintList(stateColors(m.c("primary"), m.c("outline_variant")));
-        localExtra.addView(lan, margins(0, 16, 0, 0));
-        localExtra.addView(text(T.t("Andere apparaten openen dan http://<ip-van-telefoon>:", "Other devices then open http://<phone-ip>:") + ServerService.PORT
-                + T.t(". Zet dit alleen aan op je eigen wifi.", ". Only turn this on on your own Wi-Fi."), 13, m.c("on_surface_variant"), false), margins(0, 4, 0, 0));
-        if (android.os.Build.VERSION.SDK_INT >= 33) localExtra.addView(textButton(T.t("Tegel toevoegen aan Snelle instellingen", "Add tile to Quick Settings"), v -> addTile()), margins(0, 8, 0, 0));
         col.addView(card(0, T.t("Op deze telefoon", "On this phone"), T.t("De server draait op je telefoon, geen NAS nodig. Spotify en andere muziek-apps luisteren vanzelf mee.",
                 "The server runs on your phone, no NAS needed. Spotify and other music apps are followed by themselves."), localExtra));
 
@@ -126,7 +114,7 @@ final class StartMenu {
         gp.topMargin = m.px(28);
         col.addView(go, gp);
 
-        if (!DEMO.equals(mode)) col.addView(listening(), margins(0, 32, 0, 0));
+        if (!DEMO.equals(mode) && !prefs.getBoolean("web_phone", false)) col.addView(listening(), margins(0, 32, 0, 0));
 
         select(sel);
         ScrollView sv = new ScrollView(a);
@@ -174,7 +162,7 @@ final class StartMenu {
                 }
                 e.putString("password", p);
             }
-            e.putString("mode", LOCAL).putBoolean("lan", lan.isChecked());
+            e.putString("mode", LOCAL);
         } else if (sel == 1) {
             String u = url.getText().toString().trim();
             if (!u.matches("(?i)https?://.*")) u = "http://" + u;
@@ -235,18 +223,7 @@ final class StartMenu {
         }).start();
     }
 
-    /** Asks Android to put the "Thuisnetwerk" tile in Quick Settings (Android 13+ shows its own yes/no dialog). */
-    private void addTile() {
-        android.app.StatusBarManager sb = a.getSystemService(android.app.StatusBarManager.class);
-        int icon = a.getResources().getIdentifier("ic_lan", "drawable", a.getPackageName());
-        sb.requestAddTileService(new android.content.ComponentName(a, LanTile.class), LanTile.label(),
-                android.graphics.drawable.Icon.createWithResource(a, icon), a.getMainExecutor(), result -> {
-                    if (result == android.app.StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED)
-                        android.widget.Toast.makeText(a, T.t("De tegel staat al in Snelle instellingen", "The tile is already in Quick Settings"), android.widget.Toast.LENGTH_SHORT).show();
-                });
-    }
-
-    /** Status, battery and which apps count: these take effect right away, without Doorgaan. */
+    /** Status, battery and which apps count, until your server's Settings has "This phone" (Playtrail after v0.4.5). */
     private View listening() {
         LinearLayout c = column();
         c.setPadding(m.px(16), m.px(16), m.px(16), m.px(8));
