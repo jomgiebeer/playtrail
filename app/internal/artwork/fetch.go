@@ -402,14 +402,14 @@ func (f *Fetcher) download(ctx context.Context, hc *http.Client, u string) ([]by
 	return io.ReadAll(io.LimitReader(resp.Body, maxDownload))
 }
 
-// save writes the thumbnails to <dir>/<id[:2]>/<id>/<N>x<N>.jpg and returns the id.
-func (f *Fetcher) save(raw []byte) (string, error) {
+// SaveBytes crops, resizes and writes thumbnails to <baseDir>/<id[:2]>/<id>/<N>x<N>.jpg and returns the id.
+func SaveBytes(baseDir string, raw []byte) (string, error) {
 	thumbs, err := Thumbnails(raw)
 	if err != nil {
 		return "", err
 	}
 	id := uuid.NewString()
-	dir := filepath.Join(f.Dir, id[:2], id)
+	dir := filepath.Join(baseDir, id[:2], id)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
@@ -421,6 +421,9 @@ func (f *Fetcher) save(raw []byte) (string, error) {
 	}
 	return id, nil
 }
+
+// save writes the thumbnails to <dir>/<id[:2]>/<id>/<N>x<N>.jpg and returns the id.
+func (f *Fetcher) save(raw []byte) (string, error) { return SaveBytes(f.Dir, raw) }
 
 // FromBytes stores a picture someone uploaded and returns its id.
 func (f *Fetcher) FromBytes(raw []byte) (string, error) { return f.save(raw) }

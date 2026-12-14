@@ -60,6 +60,8 @@ flowchart LR
   P -. optional .-> L[Another ListenBrainz<br>server]
 ```
 
+**Playtrail supported.** These apps and services are recognised and shown with their own logo: Amperfy, Apple Music, Arpeggi, Bandcamp, Deezer, Feishin, Finamp, foobar2000, Jellyfin, Kodi, Last.fm, ListenBrainz, Mopidy, multi-scrobbler, Music Assistant, Narjo, Navidrome, Pano Scrobbler, play:Sub, Plex, Plexamp, Sonora, SoundCloud, Spotify, Substreamer, Supersonic, Symfonium, Tempus, Tidal, Web Scrobbler, YouTube and YouTube Music. Other apps work too; they get a music note.
+
 ### History and charts
 
 You see every listen, day by day, your top artists, albums and tracks for a day, a week, a month, a year or all time, how many days in a row you played music, and the hours you listen most.

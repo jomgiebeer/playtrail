@@ -20,6 +20,8 @@ node_modules/
 
 # Tools and system files
 .DS_Store
+.agents/
+skills-lock.json
 .claude/
 .mcp.json
 .playwright-mcp/

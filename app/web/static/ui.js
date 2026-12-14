@@ -1,16 +1,16 @@
-import { html, raw, esc, api, plural, hm, ago, dayLabel, sleeve, avatar } from './lib.js';
-import { appTag, ICONS, shownApp } from './apps.js';
+import { html, raw, esc, api, plural, hm, ago, dayLabel, sleeve, avatar, imgTag } from './lib.js';
+import { appTag, shownApp } from './apps.js';
 import { tr, LOC, WEEK } from './i18n.js';
 
 export const $ = (s) => document.querySelector(s);
 export const PERIODS = [['day', tr('Day')], ['week', tr('Week')], ['month', tr('Month')], ['year', tr('Year')], ['all', tr('All')]];
 export const WHEN = { day: 'Today', week: 'This week', month: 'This month', year: 'This year', all: 'In total' };
-export const anim = { charts: true }; // chart bars only grow on a page change, not on Day/Week/Month
+export const anim = { charts: true, still: false }; // chart bars only grow on a page change, not on Day/Week/Month
 export const ls = { // storage can be blocked (private window): then nothing is remembered
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
   set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* not saved */ } },
 };
-export const state = { period: ls.get('playtrail-period') || 'week', tab: 'artist', me: null, now: null };
+export const state = { period: ls.get('playtrail-period') || 'week', tab: 'artist', me: null, now: null, kept: {} }; // kept: per page how far "Load more" got, so going back shows the same
 
 export const MONTHS = Array.from({ length: 12 }, (_, i) => new Date(2000, i, 1).toLocaleDateString(LOC, { month: 'short' }).replace('.', ''));
 export const W0 = WEEK === 'sun' ? 7 : 6; // getDay() + W0, mod 7: how far a day is from the start of the week
@@ -65,9 +65,15 @@ const IC = {
   link: '<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/>',
   flame: '<path d="M12 21a6.5 6.5 0 0 0 6.5-6.5c0-4.5-4-6.5-4.5-11-3 2-6 5.5-5.5 9-1-.5-1.8-1.5-2-2.5A6.5 6.5 0 0 0 12 21Z"/>',
   trophy: '<path d="M7.5 4h9v5a4.5 4.5 0 0 1-9 0zM7.5 6H4v1.5A3.5 3.5 0 0 0 7.5 11M16.5 6H20v1.5a3.5 3.5 0 0 1-3.5 3.5M12 13.5V18M8 21h8M9.5 18h5"/>',
-  ...ICONS,
 };
 export const ic = (n) => raw(`<svg class="i" aria-hidden="true" viewBox="0 0 24 24">${IC[n]}</svg>`);
+
+/** Logged-in user's circular avatar: uploaded picture, else their initial or a person icon. */
+export function userAvatar(me, size = 128) {
+  const ch = [...String(me?.username || '').trim()][0]?.toUpperCase() || '';
+  const fb = ch ? html`<span class="uav-in" aria-hidden="true">${ch}</span>` : ic('user');
+  return html`<span class="av uav${me?.avatar ? ' has-img' : ''}">${fb}${raw(imgTag(me?.avatar, size))}</span>`;
+}
 
 /* ---------- small building blocks ---------- */
 export const empty = (icon, title, sub = '') => html`<div class="void"><span class="ring">${ic(icon)}</span><b>${tr(title)}</b>${sub ? html`<span>${tr(sub)}</span>` : ''}</div>`;
@@ -96,16 +102,26 @@ export const trackRow = (p, withTime, n = 1) => withTime
 export const runs = (items) => items.reduce((out, p) => { const g = out[out.length - 1]; if (g && g[0].trackId === p.trackId && dayLabel(g[0].ts) === dayLabel(p.ts)) g.push(p); else out.push([p]); return out; }, []); // a repeat over midnight splits per day
 const rng = (g) => { const a = hm(g[0].ts), z = hm(g[g.length - 1].ts); return html`<span>${z}</span>${a !== z ? html`<span>–${a}</span>` : ''}`; };
 const inRun = new Map(); // "trackId/ts" -> listen, to turn a group back into a row
-const runRow = (g) => (g.forEach((p) => inRun.set(p.trackId + '/' + p.ts, p)), html`<div class="run"><div class="row head"><a class="rl" href="/album/${g[0].albumId}"><span class="time num rng">${rng(g)}</span>${sleeve(g[0].albumId, g[0].title, g[0].image, 128)}
-  <div class="meta"><div class="t">${g[0].title}</div><div class="s">${by(g[0])}</div></div></a><button class="runbtn num" type="button" aria-expanded="false" aria-label="${tr('{n} plays, show when', { n: g.length })}"><b>${g.length}×</b>${ic('down')}</button></div>
-  <div class="subs" inert><div>${g.map((p) => html`<div class="row sub" data-ts="${p.ts}"><span class="time num">${hm(p.ts)}</span><div class="meta"><div class="s">${p.client ? appTag(p.client) : tr('Played')}</div></div>${delBtn(p)}</div>`)}</div></div></div>`);
+/** One app for the whole group: name it once, on the group's own line. */
+const oneApp = (g) => (g.every((p) => shownApp(p.client) === shownApp(g[0].client)) ? g[0].client : null);
+// home: the Recently played list, which has no time column and says "5 min ago" instead
+const runRow = (g, home = false) => {
+  g.forEach((p) => inRun.set(p.trackId + '/' + p.ts, p));
+  const app = oneApp(g);
+  return html`<div class="run${home ? ' home' : ''}"><div class="row head" ${raw(home && state.me?.authed ? `data-listen="${g[0].trackId}/${g[0].ts}"` : '')}><a class="rl" href="/album/${g[0].albumId}">${home ? '' : html`<span class="time num rng">${rng(g)}</span>`}${sleeve(g[0].albumId, g[0].title, g[0].image, 128)}
+  <div class="meta"><div class="t">${g[0].title}</div><div class="s">${by(g[0])}</div></div><div class="r">${home ? ago(g[0].ts) : app ? appTag(app) : ''}</div></a><button class="runbtn num" type="button" aria-expanded="false" aria-label="${tr('{n} plays, show when', { n: g.length })}"><b>${g.length}×</b>${ic('down')}</button></div>
+  <div class="subs" inert><div>${g.map((p) => html`<div class="row sub" data-ts="${p.ts}"><span class="time num">${hm(p.ts)}</span><div class="meta"><div class="s">${app ? '' : p.client ? appTag(p.client) : tr('Played')}</div></div>${delBtn(p)}</div>`)}</div></div></div>`;
+};
 export const histRow = (g) => (g.length > 1 ? runRow(g) : trackRow(g[0], true));
+export const recentRow = (g) => (g.length > 1 ? runRow(g, true) : trackRow(g[0], false));
 /** After a delete inside a group the count and the time range follow. */
 export function refreshRun(run) {
   const ts = [...run.querySelectorAll('.sub')].map((r) => +r.dataset.ts);
   const one = ts.length === 1 && inRun.get(run.querySelector('[data-del]')?.dataset.del);
-  if (one) { run.outerHTML = trackRow(one, true).__raw; return; }
-  run.querySelector('.rng').innerHTML = rng([{ ts: Math.max(...ts) }, { ts: Math.min(...ts) }]).__raw;
+  const home = run.classList.contains('home');
+  if (one) { run.outerHTML = trackRow(one, !home).__raw; return; }
+  if (home) run.querySelector('.head .r').textContent = ago(Math.max(...ts));
+  else run.querySelector('.rng').innerHTML = rng([{ ts: Math.max(...ts) }, { ts: Math.min(...ts) }]).__raw;
   run.querySelector('.runbtn b').textContent = ts.length + '×';
   run.querySelector('.runbtn').setAttribute('aria-label', tr('{n} plays, show when', { n: ts.length }));
 }
@@ -212,7 +228,7 @@ export function swapAnimated(grid, markup) {
 
 /** The items on screen rise in one after another (filtering the library, opening History). */
 export function riseIn(els, delay = 0) {
-  if (reduced()) return;
+  if (reduced() || anim.still) return;
   let n = 0;
   els.forEach((el) => {
     const r = el.getBoundingClientRect();

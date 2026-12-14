@@ -8,6 +8,10 @@ ARG TARGETOS TARGETARCH VERSION=dev
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w -X playtrail/internal/server.Version=${VERSION}" -o /out/playtrail ./cmd/playtrail
 
 FROM alpine:3.25
+LABEL org.opencontainers.image.title="Playtrail" \
+      org.opencontainers.image.description="Self-hosted music statistics and listening history" \
+      org.opencontainers.image.source="https://github.com/limcrfudeag51/playtrail" \
+      org.opencontainers.image.licenses="AGPL-3.0-only"
 RUN apk add --no-cache ca-certificates tzdata && adduser -D -u 10001 playtrail && mkdir /data && chown playtrail /data
 COPY --from=build /out/playtrail /usr/local/bin/playtrail
 COPY --from=build /src/licenses /usr/share/licenses/playtrail

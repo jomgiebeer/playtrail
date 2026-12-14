@@ -97,7 +97,7 @@ func (s *Store) DeleteUnreferencedImage(dir string, ids ...string) {
 			continue
 		}
 		var refs int
-		if s.DB.QueryRow(`SELECT (SELECT count(*) FROM artists WHERE image=?) + (SELECT count(*) FROM albums WHERE image=?)`, img, img).Scan(&refs) == nil && refs == 0 {
+		if s.DB.QueryRow(`SELECT (SELECT count(*) FROM artists WHERE image=?) + (SELECT count(*) FROM albums WHERE image=?) + (SELECT count(*) FROM settings WHERE k='avatar' AND v=?)`, img, img, img).Scan(&refs) == nil && refs == 0 {
 			_ = os.RemoveAll(filepath.Join(dir, img[:2], img))
 		}
 	}

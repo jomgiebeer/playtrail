@@ -14,21 +14,35 @@ export const seg = (items, cur, { attr = '', label = '', cls = '' } = {}) => {
 
 /** Segmented controls that carry a thumb (the edit window's tabs are placed by slide()). */
 export const segs = (root) => [...root.querySelectorAll('.seg')].filter((g) => g.querySelector('.thumb'));
-export const measure = (g) => { const t = g.querySelector('.thumb'); return t ? { left: t.offsetLeft, width: t.offsetWidth } : null; };
+export const measure = (g) => {
+  const t = g.querySelector('.thumb');
+  if (!t) return null;
+  const r = t.getBoundingClientRect(), gr = g.getBoundingClientRect();
+  return { left: r.left - gr.left, width: r.width };
+};
 
+/** One bounce everywhere: the thumb swings a few px past its target: 4% of a short hop, never more than 5px. */
+export const bounce = (distance) => {
+  const f = Math.log(Math.min(0.04, 5 / (Math.abs(distance) || 1))); // the overshoot as a part of the way
+  return { response: 0.38, damping: -f / Math.hypot(Math.PI, f) };
+};
 const running = new Map(); // key -> springs, so a new click inherits the speed of the one before
 /** Puts the thumb under the active item; when `from` is given it glides there from the old spot. */
 export function place(g, key, from) {
   const b = g.querySelector('.on'), t = g.querySelector('.thumb');
   if (!b || !t) return;
-  const set = (l, w) => { t.style.left = l + 'px'; t.style.width = w + 'px'; };
+  const toW = b.offsetWidth || 1, toL = b.offsetLeft;
+  t.style.transformOrigin = 'left center';
+  t.style.width = toW + 'px';
+  const set = (l, w) => { t.style.transform = `translateX(${l - 2}px) scaleX(${w / toW})`; };
   const old = running.get(key);
   old?.l.stop(); old?.w.stop();
-  if (!from || (from.left === b.offsetLeft && from.width === b.offsetWidth) || matchMedia('(prefers-reduced-motion:reduce)').matches) { running.delete(key); set(b.offsetLeft, b.offsetWidth); return; }
+  if (!from || (Math.abs(from.left - toL) < 0.5 && Math.abs(from.width - toW) < 0.5) || matchMedia('(prefers-reduced-motion:reduce)').matches) { running.delete(key); set(toL, toW); return; }
   let left = from.left, width = from.width;
-  const cfg = { response: 0.38, damping: 0.78 };
-  const l = spring({ ...cfg, from: from.left, to: b.offsetLeft, velocity: old?.l.velocity ?? 0, onUpdate: (x) => { left = x; set(left, width); } });
-  const w = spring({ ...cfg, from: from.width, to: b.offsetWidth, velocity: old?.w.velocity ?? 0, onUpdate: (x) => { width = x; set(left, width); }, onDone: () => { if (running.get(key)?.w === w) running.delete(key); } });
+  const cfg = bounce(toL - from.left);
+  set(left, width); // start at the old spot, not at the left edge until the first frame
+    const l = spring({ ...cfg, from: from.left, to: toL, velocity: old?.l.velocity ?? 0, onUpdate: (x) => { left = x; set(left, width); } });
+  const w = spring({ ...cfg, from: from.width, to: toW, velocity: old?.w.velocity ?? 0, onUpdate: (x) => { width = x; set(left, width); }, onDone: () => { if (running.get(key)?.w === w) running.delete(key); } });
   running.set(key, { l, w }); // removed when done, so closed edit windows are not kept
 }
 

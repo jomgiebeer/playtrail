@@ -35,7 +35,7 @@ func TestLatestReleaseNow(t *testing.T) {
 	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
 		time.Sleep(25 * time.Millisecond)
-		w.Write([]byte(`{"tag_name":"v9.9.9","html_url":"https://github.com/other/repo"}`))
+		w.Write([]byte(`{"tag_name":"v9.9.9","html_url":"https://github.com/other/repo","body":"## New\n- Faster charts"}`))
 	}))
 	defer gh.Close()
 	old := releasesURL
@@ -45,23 +45,23 @@ func TestLatestReleaseNow(t *testing.T) {
 	req := httptest.NewRequest("GET", "/api/v1/update", nil)
 	set := func(tag string, age time.Duration) {
 		latestRel.Lock()
-		latestRel.tag, latestRel.url, latestRel.at = tag, "https://github.com/limcrfudeag51/playtrail/releases", time.Now().Add(-age)
+		latestRel.tag, latestRel.url, latestRel.body, latestRel.at = tag, "https://github.com/limcrfudeag51/playtrail/releases", "cached notes", time.Now().Add(-age)
 		latestRel.Unlock()
 	}
-	check := func(now bool, wantTag, wantURL string) {
+	check := func(now bool, wantTag, wantURL, wantNotes string) {
 		t.Helper()
-		tag, link, err := s.latestRelease(req, now)
-		if err != nil || tag != wantTag || link != wantURL {
-			t.Fatalf("now=%v: got (%q, %q, %v); want (%q, %q)", now, tag, link, err, wantTag, wantURL)
+		tag, link, notes, err := s.latestRelease(req, now)
+		if err != nil || tag != wantTag || link != wantURL || notes != wantNotes {
+			t.Fatalf("now=%v: got (%q, %q, %q, %v); want (%q, %q, %q)", now, tag, link, notes, err, wantTag, wantURL, wantNotes)
 		}
 	}
 	set("v1.0.0", 2*time.Minute)
-	check(false, "v1.0.0", "https://github.com/limcrfudeag51/playtrail/releases") // within 6 hours: the saved answer
+	check(false, "v1.0.0", "https://github.com/limcrfudeag51/playtrail/releases", "cached notes") // within 6 hours: the saved answer
 	// Concurrent ?now requests coalesce into one upstream call and rewrite non-Playtrail URLs.
 	var wg sync.WaitGroup
 	for range 4 {
 		wg.Go(func() {
-			check(true, "v9.9.9", "https://github.com/limcrfudeag51/playtrail/releases")
+			check(true, "v9.9.9", "https://github.com/limcrfudeag51/playtrail/releases", "## New\n- Faster charts")
 		})
 	}
 	wg.Wait()
@@ -69,5 +69,5 @@ func TestLatestReleaseNow(t *testing.T) {
 		t.Fatalf("concurrent fetches hit GitHub %d times, want 1", n)
 	}
 	set("v1.0.0", 10*time.Second)
-	check(true, "v1.0.0", "https://github.com/limcrfudeag51/playtrail/releases") // but not more than once a minute
+	check(true, "v1.0.0", "https://github.com/limcrfudeag51/playtrail/releases", "cached notes") // but not more than once a minute
 }

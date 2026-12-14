@@ -188,10 +188,10 @@ func (s *Server) Handler() http.Handler {
 		io.WriteString(w, "User-agent: *\nDisallow: /\n")
 	})
 	mux.Handle("GET /", s.static())
-	return secureHeaders(logRequests(s.Log, gzipMiddleware(mux)))
+	return s.secureHeaders(logRequests(s.Log, gzipMiddleware(mux)))
 }
 
-func secureHeaders(h http.Handler) http.Handler {
+func (s *Server) secureHeaders(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "same-origin")
@@ -199,6 +199,9 @@ func secureHeaders(h http.Handler) http.Handler {
 		w.Header().Set("X-Robots-Tag", "noindex, nofollow")
 		w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
+		if s.cookieSecure(r) {
+			w.Header().Set("Strict-Transport-Security", "max-age=31536000")
+		}
 		h.ServeHTTP(w, r)
 	})
 }

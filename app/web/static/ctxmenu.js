@@ -1,4 +1,4 @@
-// Right-click menu on albums, artists and tracks: open, new tab, copy, delete a listen.
+// The floating menu: right-click on albums, artists and tracks (open, new tab, copy, delete a listen) and the profile button.
 // Shift + right-click, text inputs and selected text keep the browser's own menu.
 import { html, toast } from './lib.js';
 import { tr } from './i18n.js';
@@ -34,13 +34,13 @@ function itemsFor(a) {
 function close(focusBack = false) {
   if (!menu) return;
   const m = menu, from = m.from; ctl.abort(); menu = null;
+  m.toggle?.setAttribute('aria-expanded', 'false');
   m.inert = true; m.classList.add('out'); setTimeout(() => m.remove(), 120);
   if (focusBack) from?.focus({ preventScroll: true });
 }
 
-function show(a, x, y, kb) {
+function show(a, x, y, kb, items = itemsFor(a)) {
   close();
-  const items = itemsFor(a);
   menu = document.createElement('div');
   menu.className = 'pop ctx'; menu.setAttribute('role', 'menu'); menu.from = a;
   menu.innerHTML = html`${items.map((it, i) => (it === '-' ? html`<hr>` : html`<button type="button" role="menuitem" data-i="${i}" class="${it[2] ? 'danger' : ''}">${it[3] ? ic(it[3]) : ''}${it[0]}</button>`))}`.__raw;
@@ -54,7 +54,7 @@ function show(a, x, y, kb) {
   ctl = new AbortController();
   const sig = { signal: ctl.signal, capture: true };
   menu.addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (b) { const act = items[b.dataset.i][1]; act(); close(); } }); // act first: copying needs the click to still be going on
-  addEventListener('pointerdown', (e) => { if (!menu.contains(e.target)) close(); }, sig);
+  addEventListener('pointerdown', (e) => { if (!menu.contains(e.target) && !menu.toggle?.contains(e.target)) close(); }, sig); // the menu's own button closes it on click
   addEventListener('keydown', (e) => {
     const i = btns.indexOf(document.activeElement);
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); }
@@ -62,6 +62,16 @@ function show(a, x, y, kb) {
     else if (e.key === 'Tab') close();
   }, sig);
   for (const ev of ['scroll', 'resize', 'blur']) addEventListener(ev, (e) => { if (ev !== 'blur' || e.target === window) close(); }, sig); // a link losing focus to the menu is not the window losing focus
+}
+
+/** A menu hanging under a button, right edges aligned; the same button closes it again. */
+export function openMenu(btn, items, kb) {
+  if (menu?.toggle === btn) { close(); return; }
+  const r = btn.getBoundingClientRect();
+  show(btn, r.right, r.bottom + 8, kb, items);
+  menu.toggle = btn; btn.setAttribute('aria-expanded', 'true');
+  menu.style.left = Math.max(8, r.right - menu.offsetWidth) + 'px';
+  menu.style.transformOrigin = 'right top';
 }
 
 export function initContextMenu(opts = {}) {

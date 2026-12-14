@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"playtrail/internal/artwork"
 	"playtrail/internal/store"
 )
 
@@ -168,4 +169,62 @@ func (s *Server) splitArtist(w http.ResponseWriter, r *http.Request) {
 	}
 	s.Changed()
 	jsonOK(w, map[string]any{"ok": true, "ids": ids})
+}
+
+// setAvatar replaces the logged-in user's profile picture with an uploaded JPEG, PNG or GIF.
+func (s *Server) setAvatar(w http.ResponseWriter, r *http.Request) {
+	if mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mt != "multipart/form-data" {
+		jsonErr(w, 400, "Send the file as a form upload")
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxUpload+1<<20)
+	f, _, ferr := r.FormFile("file")
+	if ferr != nil {
+		jsonErr(w, 400, "Choose a file")
+		return
+	}
+	defer f.Close()
+	s.RestoreMu.RLock()
+	defer s.RestoreMu.RUnlock()
+	imgDir := filepath.Join(s.Cfg.DataDir, "images")
+	var picture string
+	raw, err := io.ReadAll(io.LimitReader(f, maxUpload))
+	if err == nil {
+		picture, err = artwork.SaveBytes(imgDir, raw)
+	}
+	if err != nil {
+		msg := "That is not a usable picture"
+		if isUserImageErr(err.Error()) {
+			msg = err.Error()
+		}
+		jsonErr(w, 400, msg)
+		return
+	}
+	prev := s.St.Setting("avatar", "")
+	if err := s.St.SetSetting("avatar", picture); err != nil {
+		_ = os.RemoveAll(filepath.Join(imgDir, picture[:2], picture))
+		jsonErr(w, 500, "Saving failed")
+		return
+	}
+	if prev != "" && prev != picture {
+		s.St.DeleteUnreferencedImage(imgDir, prev)
+	}
+	s.Changed()
+	jsonOK(w, map[string]any{"ok": true, "avatar": picture})
+}
+
+// deleteAvatar removes the logged-in user's profile picture.
+func (s *Server) deleteAvatar(w http.ResponseWriter, r *http.Request) {
+	s.RestoreMu.RLock()
+	defer s.RestoreMu.RUnlock()
+	prev := s.St.Setting("avatar", "")
+	if err := s.St.DeleteSetting("avatar"); err != nil {
+		jsonErr(w, 500, "Deleting failed")
+		return
+	}
+	if prev != "" {
+		s.St.DeleteUnreferencedImage(filepath.Join(s.Cfg.DataDir, "images"), prev)
+	}
+	s.Changed()
+	jsonOK(w, map[string]any{"ok": true})
 }

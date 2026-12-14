@@ -1,14 +1,14 @@
 import { html, raw, api, dropPictures, AuthError, onAuth, fmtNum, avatar, hours, announce, toast, confirmModal, updatesOn, checkUpdate } from './lib.js';
 import { initPalette, openPalette } from './palette.js';
-import { initContextMenu } from './ctxmenu.js';
+import { initContextMenu, openMenu } from './ctxmenu.js';
 import { spring, project, rubberband } from './spring.js';
 import { tintOf } from './color.js';
 import { seg, segs, measure, place } from './seg.js';
-import { isDark, setScheme, syncMeta, layout } from './theme.js';
+import { syncMeta, layout } from './theme.js';
 import { tr, LOC, TIME, translateStatic } from './i18n.js';
-import { $, PERIODS, WHEN, anim, ls, state, reduced, getHeatmap, dropHeatCache, ic, empty, trackRow, runs, topList, tile, nowCard, notNow, heatmap, clearObs, menuClear, reveal, riseIn } from './ui.js';
+import { $, PERIODS, WHEN, anim, ls, state, reduced, getHeatmap, dropHeatCache, ic, userAvatar, empty, trackRow, runs, recentRow, bindRuns, topList, tile, nowCard, notNow, heatmap, clearObs, menuClear, reveal, riseIn } from './ui.js';
 import { libraryPage } from './library.js';
-import { historyPage } from './history.js';
+import { historyPage, bindDelete } from './history.js';
 import { artistPage, albumPage } from './detail.js';
 import { yearPage } from './year.js';
 
@@ -44,8 +44,10 @@ async function home() {
     : html`${tr(WHEN[d.period] + ' you listened')} <span class="num cnt" data-count="${d.total}">${fmtNum(d.total)}</span> ${tr(d.total === 1 ? 'time' : 'times')}${d.topArtists[0] ? tr(', mostly to {name}', { name: d.topArtists[0].title }) : ''}.`;
   const now = nowRes.now;
   state.now = now;
-  state.recentTs = d.recent[0]?.ts || 0;
-  state.recentN = 8; state.recentLimit = 40; // "Load more" raises both; a new visit starts small again
+  const n = state.recentN = state.kept['/'] || 8, limit = state.recentLimit = Math.min(200, 40 + (n - 8) * 6); // "Load more" raises both; the server gives 200 at most
+  const recent = n > 8 ? (await api('history?limit=' + limit)).items : d.recent;
+  const shownRuns = runs(notNow(recent, now)).slice(0, n), moreRuns = runs(notNow(recent, now)).length > n || (n > 8 && limit < 200 && recent.length === limit);
+  state.recentTs = recent[0]?.ts || 0;
   const first = !now && !d.recent.length && state.me?.authed;
   return { title: tr('Home'), tint: d.topArtists[0]?.image || d.topAlbums[0]?.image, body: html`
     <div class="top2"><div class="col-l">
@@ -61,19 +63,22 @@ async function home() {
     <div class="cols"><div><h2><a class="hl" href="/artists">${tr('Artists')} ${ic('next')}</a></h2>${first ? ghosts('artist') : topList(d.topArtists, 'artist')}</div><div><h2><a class="hl" href="/tracks">${tr('Tracks')} ${ic('next')}</a></h2>${first ? ghosts('track') : topList(d.topTracks, 'track')}</div></div>
     ${d.topAlbums.length ? html`<h2><a class="hl" href="/albums">${tr('Albums')} ${ic('next')}</a></h2><div class="scroll">${d.topAlbums.map((a) => tile(a, 'album', '', true))}</div>` : ''}
     <h2><a class="hl" href="/history">${tr('Recently played')} ${ic('next')}</a></h2>
-    <div class="list"><div id="nowslot" data-key="${now ? now.albumId + '|' + now.title : ''}">${nowCard(now)}</div>${runs(notNow(d.recent, now)).slice(0, 8).map((g) => trackRow(g[0], false, g.length))}</div>
-    ${runs(notNow(d.recent, now)).length > 8 ? html`<button class="btn ghost more" type="button" id="moreRecent">${tr('Load more')}</button>` : ''}
+    <div class="list"><div id="nowslot" data-key="${now ? now.albumId + '|' + now.title : ''}">${nowCard(now)}</div>${shownRuns.map(recentRow)}</div>
+    ${moreRuns ? html`<button class="btn ghost more" type="button" id="moreRecent">${tr('Load more')}</button>` : ''}
     ${!now && !d.recent.length ? empty('clock', 'Nothing played yet', 'Your listens show up here as soon as they come in.') : ''}`,
   after() {
+    const recent = $('#nowslot').parentElement;
+    [...recent.children].slice(1).forEach((r, i) => stamp(r, shownRuns[i]));
+    bindRuns(recent); bindDelete(recent, () => {});
     const more = $('#moreRecent');
     more?.addEventListener('click', async () => {
       if (more.disabled) return;
       more.disabled = true;
-      const had = $('#nowslot').parentElement.querySelectorAll(':scope > .row').length;
-      state.recentN += 10; state.recentLimit += 60;
+      const had = $('#nowslot').parentElement.querySelectorAll(':scope > .row, :scope > .run').length;
+      state.kept['/'] = state.recentN += 10; state.recentLimit = Math.min(200, state.recentLimit + 60);
       try {
         const end = await addFresh($('#nowslot'), true, false);
-        const rows = $('#nowslot').parentElement.querySelectorAll(':scope > .row');
+        const rows = $('#nowslot').parentElement.querySelectorAll(':scope > .row, :scope > .run');
         riseIn([...rows].slice(had), 0);
         if (end) more.hidden = true;
       } finally { more.disabled = false; }
@@ -133,6 +138,7 @@ function chrome(path, title) {
   const authed = Boolean(state.me?.authed);
   $('#cog').hidden = !authed;
   if ($('#loginbtn')) $('#loginbtn').hidden = authed;
+  syncAvatar();
   $('#cog').classList.toggle('on', path === '/settings');
   if (path === '/settings') $('#cog').setAttribute('aria-current', 'page');
   else $('#cog').removeAttribute('aria-current');
@@ -147,7 +153,7 @@ function fly(a, b, done, arrive) {
   const bar = $('.top'), h = bar.getBoundingClientRect(), g = document.createElement('i');
   g.className = 'navfly';
   bar.prepend(g); // inside the top bar, under its buttons: it slides behind search and the theme switch
-  const now = { left: a.left, top: a.top, width: a.width, height: a.height }, cfg = { response: 0.38, damping: 0.78 };
+  const now = { left: a.left, top: a.top, width: a.width, height: a.height }, cfg = { response: 0.38, damping: 0.82 }; // a long way, so hardly any overshoot
   const round = (box) => box.width - box.height < 2; // the cog: a circle
   const set = () => {
     const p = Math.min(1, Math.max(0, (now.left - a.left) / ((b.left - a.left) || 1))), ra = round(a) ? a.height / 2 : 8, rb = round(b) ? b.height / 2 : 8;
@@ -193,11 +199,12 @@ async function render(path, scroll = 0, enter = true, dir = 0, opts = {}) {
     segs(view).forEach((g, k) => place(g, k, prevThumbs?.[k]));
     rails();
     view.classList.remove('enter', 'slide', 'm', 'nm');
+    view.classList.toggle('still', Boolean(opts.still)); // going back: the page is simply there again, only the cover flies home
     if (opts.name && !opts.back) view.classList.add('nm'); // the photo scales in while the name flies to the title
     if (dir) { view.style.setProperty('--dx', dir * 56 + 'px'); void view.offsetWidth; view.classList.add('slide'); }
-    else if (enter) { void view.offsetWidth; view.classList.add('enter'); if (opts.morph) view.classList.add('m'); } // 'm': the hero must not fade in while the cover flies to it
-    page.after?.();
-    if (enter || dir) { countUp(view); stagger(view); }
+    else if (enter && !opts.still) { void view.offsetWidth; view.classList.add('enter'); if (opts.morph) view.classList.add('m'); } // 'm': the hero must not fade in while the cover flies to it
+    anim.still = Boolean(opts.still); page.after?.(); anim.still = false;
+    if ((enter || dir) && !opts.still) { countUp(view); stagger(view); }
     window.scrollTo(0, scroll);
     if (enter) {
       const h1 = view.querySelector('h1');
@@ -300,7 +307,8 @@ function navigate(path, push = true, opts = {}) {
     const here = location.pathname;
     // from day to day in the history: back still leads to where you opened the first day
     cameFrom.set(path, here.startsWith('/history/') && path.startsWith('/history/') ? cameFrom.get(here) || '/history' : here);
-    trail.push(here); if (trail.length > 50) trail.shift(); scrollAt.set(here, scrollY); history.pushState({ i: ++hIdx }, '', path);
+    trail.push(here); if (trail.length > 50) trail.shift(); scrollAt.set(here, scrollY); delete state.kept[path]; // a new visit starts small; back and forward keep it
+    history.pushState({ i: ++hIdx }, '', path);
   }
   return render(path, 0, true, 0, opts);
 }
@@ -314,6 +322,22 @@ function switchView(change) {
   return render(location.pathname, scrollY, false, 0, { quiet: true }).finally(() => { anim.charts = true; if (refocus) view.querySelector(refocus)?.focus({ preventScroll: true }); }); // keyboard focus stays on the chosen tab
 }
 
+/** What changes with another period or category comes in from the side you moved to; the rest of the page stays put. */
+function slideIn(dir) {
+  if (reduced()) return;
+  const nth = new Map(); // each list counts for itself, so the albums do not wait for the lists above them
+  view.querySelectorAll('.lead, .stats, .cols .row, .cols .empty, .scroll .tile, .tabs + div .row, .tabs + div > .empty').forEach((el) => {
+    const r = el.getBoundingClientRect();
+    if (r.top > innerHeight || r.bottom < 0) return; // off screen: nothing to see
+    const n = nth.get(el.parentElement) || 0;
+    nth.set(el.parentElement, n + 1);
+    // a cover's box must not move: the scroll row would snap along with it and stay crooked
+    for (const part of el.classList.contains('tile') ? el.children : [el]) part.animate([{ opacity: 0, translate: dir * 16 + 'px 0' }, { opacity: 1, translate: '0 0' }], { duration: 380, delay: Math.min(n, 7) * 24, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' });
+  });
+  countUp(view);
+}
+const side = (order, from, to) => (order.indexOf(to) < order.indexOf(from) ? -1 : 1);
+
 document.addEventListener('click', (e) => {
   const dayCell = e.target.closest('[data-day]');
   if (dayCell) {
@@ -322,9 +346,9 @@ document.addEventListener('click', (e) => {
   }
   const per = e.target.closest('[data-per]');
   if (per?.classList.contains('on') || e.target.closest('[data-tab]')?.classList.contains('on')) return; // already showing that
-  if (per) { switchView(() => { state.period = per.dataset.per; ls.set('playtrail-period', state.period); }); return; }
+  if (per) { const dir = side(PERIODS.map(([k]) => k), state.period, per.dataset.per); switchView(() => { state.period = per.dataset.per; ls.set('playtrail-period', state.period); }).then(() => slideIn(dir)); return; }
   const tab = e.target.closest('[data-tab]');
-  if (tab) { switchView(() => { state.tab = tab.dataset.tab; }); return; }
+  if (tab) { const dir = side(['artist', 'track', 'album'], state.tab, tab.dataset.tab); switchView(() => { state.tab = tab.dataset.tab; }).then(() => slideIn(dir)); return; }
   const wr = e.target.closest('[data-wrap]');
   if (wr) { import('./wrapped.js').then((m) => m.openWrap(wr.dataset.wrap)).catch(() => toast(tr('Could not load your year'))); return; }
   if (e.target.closest('[data-pal]')) { e.preventDefault(); openPalette(); return; }
@@ -364,7 +388,8 @@ addEventListener('popstate', () => { // back/forward: the same intro animations 
   const morph = fwd && isDetail(location.pathname) && !reduced() ? (name ? nameIn : coverIn)(location.pathname, shown) : null;
   const back = !fwd && isDetail(shown) ? shown : '';
   scrollAt.set(shown, scrollY);
-  render(location.pathname, scrollAt.get(location.pathname) ?? 0, true, 0, morph ? { quiet: true, morph, name } : { quiet: true, back, name });
+  anim.charts = fwd; // bars do not grow again either
+  render(location.pathname, scrollAt.get(location.pathname) ?? 0, true, 0, morph ? { quiet: true, morph, name } : { quiet: true, back, name, still: !fwd }).finally(() => { anim.charts = true; });
 });
 
 let lastPtr = '', armed = null;
@@ -447,24 +472,63 @@ function countUp(root) {
   });
 }
 
-/** A listen that arrives while Home is open slides in under "Now", instead of the list jumping. */
-async function addFresh(slot, force = false, mark = true) {
-  let h;
-  try { h = await api('history?limit=' + (state.recentLimit || 40)); } catch { return false; }
-  if (!(force || h.items.some((p) => p.ts > state.recentTs)) || slot !== $('#nowslot') || !h.items.length) return false;
+/** Which listens a row on Home stands for: the oldest one names it, the count says whether it changed. */
+const stamp = (el, g) => { el.dataset.g = g[g.length - 1].trackId + '/' + g[g.length - 1].ts; el.dataset.n = g.length; };
+
+/** A row opens up or folds away, so what is under it slides instead of jumping. */
+function grow(el, open = true) {
+  const full = { height: el.offsetHeight + 'px', opacity: 1 }, none = { height: '0px', minHeight: '0px', paddingTop: '0px', paddingBottom: '0px', opacity: 0 };
+  if (!open) { el.dataset.gone = '1'; el.inert = true; }
+  if (reduced()) { if (!open) el.remove(); return; }
+  el.style.overflow = 'hidden';
+  const a = el.animate(open ? [none, full] : [full, none], { duration: 450, easing: 'cubic-bezier(.3,.7,.2,1)', fill: open ? 'none' : 'forwards' });
+  a.onfinish = () => { if (open) el.style.overflow = ''; else el.remove(); };
+}
+const fadeIn = (el) => el?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320, easing: 'ease-out' });
+
+/** The "Now" card and the list change in the same frame; returns true when nothing older is left to show.
+ *  card: the track that plays changed. mark: false for "Load more", which animates itself. */
+async function addFresh(slot, force = false, mark = true, card = false) {
+  let h = null;
+  try { h = await api('history?limit=' + (state.recentLimit || 40)); } catch { /* the card still changes */ }
+  if (slot !== $('#nowslot')) return false;
+  const old = card ? slot.firstElementChild : null;
+  if (card) {
+    slot.innerHTML = nowCard(state.now).__raw; reveal(slot);
+    if (old) fadeIn(slot.firstElementChild); else if (slot.firstElementChild) grow(slot.firstElementChild);
+  }
+  const gone = old && !state.now; // the card left: the finished track takes its place
+  const fold = () => { if (!gone) return; slot.after(old); grow(old, false); };
+  if (!h?.items.length || !(force || h.items.some((p) => p.ts > state.recentTs))) { fold(); return false; }
   const all = runs(notNow(h.items, state.now)), n = state.recentN || 8, gs = all.slice(0, n);
   const was = mark ? state.recentTs : Infinity;
   state.recentTs = h.items[0].ts;
   dropHeatCache();
   const list = slot.parentElement, tmp = document.createElement('div');
-  list.querySelectorAll(':scope > .row').forEach((r) => r.remove()); // rebuilt: a repeat can add to the top group
-  tmp.innerHTML = gs.map((g) => trackRow(g[0], false, g.length).__raw).join('');
-  [...tmp.children].forEach((r, i) => {
-    if (gs[i][0].ts > was) { r.classList.add('fresh'); r.addEventListener('animationend', () => r.classList.remove('fresh'), { once: true }); }
+  const have = new Map([...list.querySelectorAll(':scope > [data-g]:not([data-gone])')].map((r) => [r.dataset.g, r]));
+  let ref = slot, swapped = false;
+  gs.forEach((g, i) => {
+    tmp.innerHTML = recentRow(g).__raw;
+    let el = tmp.firstElementChild;
+    stamp(el, g);
+    const prev = have.get(el.dataset.g); have.delete(el.dataset.g);
+    let added = false;
+    if (prev && +prev.dataset.n === g.length) { // the same row stays, only its "5 min ago" moves on: no flashing covers
+      prev.querySelector('.r').innerHTML = el.querySelector('.r').innerHTML; el = prev;
+    } else if (prev) {
+      if (prev.classList.contains('open')) { el.classList.add('open'); el.querySelector('.runbtn').setAttribute('aria-expanded', 'true'); el.querySelector('.subs').inert = false; }
+      prev.replaceWith(el);
+      el.querySelector('.runbtn')?.animate([{ transform: 'scale(1.3)' }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.3,1.5,.45,1)' });
+    } else added = g[0].ts > was;
+    if (ref.nextElementSibling !== el) ref.after(el);
+    ref = el;
+    if (!added) return;
+    if (gone && i === 0) { swapped = true; fadeIn(el); } else grow(el);
   });
-  slot.after(...tmp.children);
+  have.forEach((r) => { if (mark) grow(r, false); else r.remove(); }); // fell off the end
+  if (!swapped) fold();
   reveal(list);
-  return all.length <= n && h.items.length < state.recentLimit; // true: nothing older left to show
+  return all.length <= n && (h.items.length < state.recentLimit || state.recentLimit >= 200); // true: nothing older left to show
 }
 
 let pollTimer = null, pollBusy = false, pollVer = null;
@@ -476,12 +540,8 @@ async function pollNow() {
     state.now = r.now; pollVer = r.ver;
     const slot = $('#nowslot'), key = state.now ? `${state.now.albumId}|${state.now.title}` : '', changed = slot && slot.dataset.key !== key;
     if ((changed || verChanged) && $('#welcome')) { document.dispatchEvent(new Event('playtrail:refresh')); return; } // the first listen may be in
-    if (changed) {
-      slot.dataset.key = key; slot.innerHTML = nowCard(state.now).__raw; reveal(slot);
-      const c = slot.firstElementChild; // the "Now" card slides in like a new listen, instead of popping up
-      if (c) { c.classList.add('fresh'); c.addEventListener('animationend', () => c.classList.remove('fresh'), { once: true }); }
-    }
-    if (slot && (changed || verChanged)) await addFresh(slot, changed); // only when something changed: a track that stops playing comes back into the list
+    if (changed) slot.dataset.key = key;
+    if (slot && (changed || verChanged)) await addFresh(slot, changed, true, changed); // only when something changed: a track that stops playing comes back into the list
   } catch { /* transient poll errors are retried next interval */ }
   finally { pollBusy = false; }
 }
@@ -491,16 +551,17 @@ function syncPoll() {
 }
 document.addEventListener('visibilitychange', () => { syncPoll(); if (!document.hidden) pollNow(); });
 
-/* theme */
-let shownDark = null;
-const themeIcons = () => {
-  const dark = isDark();
-  $('#theme').innerHTML = ic(dark ? 'sun' : 'moon').__raw;
-  if (shownDark !== null && shownDark !== dark) $('#theme').firstElementChild.classList.add('swap'); // not at page load
-  shownDark = dark;
-  $('#theme').setAttribute('aria-label', tr(dark ? 'Switch to light theme' : 'Switch to dark theme'));
-};
-const flipTheme = () => setScheme(isDark() ? 'light' : 'dark');
+/* navbar avatar */
+function syncAvatar() {
+  const btn = $('#avatarbtn'); if (!btn) return;
+  const authed = Boolean(state.me?.authed);
+  btn.hidden = !authed;
+  if (!authed) { btn.innerHTML = ''; return; }
+  btn.innerHTML = userAvatar(state.me, 128).__raw;
+  reveal(btn);
+  btn.setAttribute('aria-label', state.me.username ? `${tr('Account')}: ${state.me.username}` : tr('Account'));
+  btn.title = state.me.username || tr('Account');
+}
 
 /* login */
 function showLogin(msg = '') {
@@ -539,7 +600,7 @@ function footer(v) {
   const repo = 'https://github.com/limcrfudeag51/playtrail';
   const ver = /^v\d/.test(v || '') ? html`<a href="${repo}/releases/tag/${v}" target="_blank" rel="noopener">Playtrail ${v}</a>` : html`<span>Playtrail</span>`;
   $('#foot').innerHTML = html`${ver}<span aria-hidden="true">·</span><a href="${repo}" target="_blank" rel="noopener">${tr('Source code')}</a>`.__raw;
-  if (state.me.admin && state.me.updates !== false && updatesOn()) checkUpdate().then((u) => { if (u?.newer) $('#foot').insertAdjacentHTML('beforeend', html`<span aria-hidden="true">·</span><a class="upd" href="${u.url}" target="_blank" rel="noopener">${tr('{v} is available', { v: u.latest })}</a>`.__raw); });
+  if (state.me.admin && state.me.updates !== false && updatesOn()) checkUpdate().then((u) => $('#cog')?.classList.toggle('has-upd', Boolean(u?.newer)));
 }
 
 async function start() {
@@ -547,6 +608,7 @@ async function start() {
     state.me = await api('me');
     if (state.me.gate && !state.me.authed) return showLogin();
     $('#login').hidden = true; $('#app').hidden = false;
+    syncAvatar();
     footer(state.me.version);
     syncPoll();
     render(location.pathname);
@@ -568,7 +630,13 @@ $('#skip').addEventListener('click', (e) => { e.preventDefault(); view.tabIndex 
 $('#icSearch').innerHTML = ic('search').__raw;
 $('#cog').href = '/settings'; $('#cog').innerHTML = ic('gear').__raw;
 if ($('#loginbtn')) $('#loginbtn').onclick = () => showLogin();
-$('#theme').onclick = flipTheme; document.addEventListener('playtrail:scheme', themeIcons); themeIcons(); syncMeta();
+syncMeta();
+const logout = () => api('logout', { method: 'POST', body: {} }).then(dropPictures).then(() => location.assign('/')).catch((e) => toast(e.message));
+$('#avatarbtn').onclick = (e) => openMenu(e.currentTarget, [
+  [tr('Account'), () => import('./settings.js').then((m) => m.openSettings('account', () => navigate('/settings'))), false, 'user'],
+  '-',
+  [tr('Log out'), logout, true, 'logout'],
+], e.detail === 0); // opened with the keyboard: focus goes into the menu
 $('#openPal').onclick = () => openPalette();
 initPalette({ ic, navigate, NAV });
 initContextMenu({ remove: async (key, title) => { // right-click on Home: the newest listen of that row goes
@@ -587,4 +655,4 @@ addEventListener('keydown', (e) => {
 translateStatic(document.body);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 start();
-export { ic, state, navigate, start, showLogin };
+export { ic, state, navigate, start, showLogin, syncAvatar };

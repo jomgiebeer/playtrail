@@ -73,9 +73,11 @@ export function bindEdit(kind, item, { refresh, go }) {
   const shut = () => {
     if (box.hidden || box.classList.contains('out')) return;
     setInert(false);
+    box.style.pointerEvents = 'none';
     box.classList.add('out');
     closing = setTimeout(() => {
       box.hidden = true;
+      box.style.pointerEvents = '';
       box.classList.remove('out');
       if (opener?.isConnected) opener.focus({ preventScroll: true });
       opener = null;
@@ -89,6 +91,7 @@ export function bindEdit(kind, item, { refresh, go }) {
   $('#editbtn').addEventListener('click', () => {
     clearTimeout(closing);
     opener = $('#editbtn'); // not the focused element: while the window is still closing, that is its own close button
+    box.style.pointerEvents = '';
     box.classList.remove('out');
     box.hidden = false;
     setInert(true);

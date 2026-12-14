@@ -158,6 +158,11 @@ dialog.confirm-dlg::backdrop{background:var(--scrim);-webkit-backdrop-filter:blu
   .sheet-b .inline{flex-wrap:wrap}
   .sheet-b .inline .field,.sheet-b .inline .btn{flex:1 1 100%}
 }
+@media (pointer:coarse){.tact{min-height:44px;padding:8px 12px}}
+@media (prefers-reduced-transparency:reduce){
+  .sheet-card,dialog.confirm-dlg,.pal,.pop{backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--group)}
+  .scrim::before,.sheet::before,dialog.confirm-dlg::backdrop{backdrop-filter:none;-webkit-backdrop-filter:none}
+}
 @media (prefers-reduced-motion:reduce){
   .toast,.pop,.sheet:not([hidden])::before,.sheet:not([hidden]) .sheet-card,dialog.confirm-dlg{animation:fade .2s both!important}
   .sheet.out,.sheet.out .sheet-card,.pop.out,.toast.out,dialog.confirm-dlg.out{animation:none!important;opacity:0}

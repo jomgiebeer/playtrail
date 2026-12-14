@@ -141,6 +141,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.loginLimit.allow(s.clientIP(r)) {
+		s.Log.Warn("login rate limited", "ip", s.clientIP(r))
 		jsonErr(w, 429, "Too many attempts, try again in a minute")
 		return
 	}
@@ -159,6 +160,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if !ok {
+		s.Log.Warn("failed login", "ip", s.clientIP(r))
 		jsonErr(w, 401, wrong)
 		return
 	}

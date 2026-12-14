@@ -24,7 +24,9 @@ if (banner() === 'off') root.dataset.banner = 'off';
 /** How the settings are laid out: a side menu, one fold-out list, tabs, or a window over the page. */
 const LKEY = 'playtrail-settings-layout';
 export const LAYOUTS = [['side', 'Sidebar'], ['list', 'List'], ['tabs', 'Tabs'], ['window', 'Window']];
-export const layout = () => { const v = read(LKEY); return LAYOUTS.some(([k]) => k === v) ? v : 'side'; };
+// shortcut: list, tabs and window do not work well yet, so everyone gets the sidebar; to bring the choice back:
+// return read(LKEY) when it is one of LAYOUTS, and put the 'Settings layout' row back in settings.js.
+export const layout = () => 'side';
 export const setLayout = (v) => save(LKEY, v === 'side' ? '' : v);
 
 /** The browser bar takes the page colour. Read from the token: the html background itself may still be fading. */

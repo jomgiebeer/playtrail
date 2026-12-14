@@ -53,7 +53,7 @@ h1,h2,.lead,.ttl{text-wrap:balance}
 .nav{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;min-width:0}
 .nav::-webkit-scrollbar{display:none}
 .nav a{display:inline-flex;align-items:center;padding:7px 14px;border-radius:999px;background:var(--fill);color:var(--text-2);font-weight:500;font-size:14px;white-space:nowrap;transition:background var(--mid),color var(--mid),transform var(--mid) var(--ease)}
-.nav a:active,.find:active,.back:active,.rail-b:active,.del:active,.pop button:active,.seg button:active,.seg a:active,.jump a:active,.pal .clr:active,.lg-eye:active{transform:scale(.97)}
+.nav a:active,.find:active,.back:active,.rail-b:active,.del:active,.pop button:active,.seg button:active,.seg a:active,.jump a:active,.pal .clr:active,.lg-eye:active,.btn:active,.step:active{transform:scale(.97)}
 @media (hover:hover){.nav a:hover{background:var(--fill-2);color:var(--text)}}
 .nav a.on{background:var(--accent-fill);color:var(--on-accent)}
 .topright{margin-left:auto;display:flex;align-items:center;gap:6px;flex:none}
@@ -71,7 +71,7 @@ h1,h2,.lead,.ttl{text-wrap:balance}
 #cog{text-decoration:none}
 .ibtn.on{background:var(--fill);color:var(--text)}
 /* the main menu is a segmented control too: one track, a thumb that slides to the open page */
-.nav.seg{margin:0;gap:0;flex:none}
+.nav.seg{margin:0;gap:0;flex:none;overflow:visible} /* nothing to scroll: the pill bounces past the edge */
 .nav.seg a{padding:5px 14px;background:none;font-size:14px}
 .nav.seg a.on{background:none;color:var(--on-accent)}
 .nav.seg .thumb{background:var(--accent-fill);box-shadow:0 2px 8px -2px color-mix(in srgb,var(--accent) 60%,transparent)}
@@ -82,12 +82,23 @@ h1,h2,.lead,.ttl{text-wrap:balance}
 #cog,.topright > *,.nav.seg a{position:relative;z-index:2} /* the pill flies over the grey menu background, under its text and the buttons */
 #cog.on.wait{background:none;color:var(--text-2);box-shadow:none;transition:none}
 #cog.on.wait.lit{color:var(--on-accent);transition:color var(--fast) var(--ease)}
-/* sun and moon swap with a short blur instead of a hard cut */
+#cog.has-upd::after{content:"";position:absolute;top:8px;right:8px;width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--bg);pointer-events:none;transition:background var(--fast) var(--ease),box-shadow var(--fast) var(--ease)}
+#cog.has-upd.on:not(.wait)::after,#cog.has-upd.on.lit::after{background:var(--on-accent);box-shadow:0 0 0 2px var(--accent-fill)}
+.avbtn{padding:4px;text-decoration:none}
+.avbtn .uav{width:30px;height:30px;font-size:13px;transition:box-shadow var(--mid) var(--ease),transform .4s cubic-bezier(.3,1.5,.45,1)}
+.avbtn[aria-expanded=true] .uav{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--accent)}
+@media (hover:hover){.avbtn:hover .uav{transform:scale(1.12);box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--accent)}}
+.avbtn:active .uav{transform:scale(.94)}
+@media (prefers-reduced-motion:reduce){.avbtn .uav{transition:none}.avbtn:hover .uav,.avbtn:active .uav{transform:none}}
+.av.uav{display:grid;place-items:center;background:var(--fill-2);color:var(--text);font-family:var(--display);font-weight:700;letter-spacing:-.02em;line-height:1}
+.av.uav .uav-in{translate:0 .5px}
+.av.uav svg.i{width:54%;height:54%;color:var(--text-2)}
+.av.uav.has-img:has(img.on) .uav-in,.av.uav.has-img:has(img.on) svg.i{opacity:0}
+/* checkmark animation on save buttons */
 @keyframes icswap{from{opacity:0;filter:blur(4px);transform:scale(.6) rotate(-40deg)}}
-@media (prefers-reduced-motion:no-preference){#theme .i.swap{animation:icswap var(--mid) var(--ease)}}
 
-main{margin:0 auto;padding:52px 32px 64px;max-width:1180px}
-.foot{display:flex;justify-content:center;gap:8px;max-width:1180px;margin:0 auto;padding:0 32px 36px;font-size:13px;color:var(--text-3)} .foot a{color:inherit;transition:color var(--mid)} .foot a:hover{color:var(--text)} .foot .upd{color:var(--accent-text)}
+main{margin:0 auto;padding:32px 32px 64px;max-width:1180px}
+.foot{display:flex;justify-content:center;gap:8px;max-width:1180px;margin:0 auto;padding:0 32px 36px;font-size:13px;color:var(--text-3)} .foot a{color:inherit;transition:color var(--mid)} .foot a:hover{color:var(--text)}
 .ttl{font-family:var(--display);font-weight:700;font-size:40px;letter-spacing:-.035em;line-height:1.05}
 .lead{font-family:var(--display);font-weight:600;font-size:clamp(34px,4.6vw,54px);letter-spacing:-.035em;line-height:1.08;max-width:24ch}
 .lead .cnt{display:inline-block}
@@ -126,6 +137,10 @@ a.row{color:inherit}
 .app{display:inline-flex;align-items:center;gap:6px;vertical-align:middle;max-width:100%} .app>span:not(.sr-only){overflow:hidden;text-overflow:ellipsis}
 svg.i.ap{width:17px;height:17px;stroke-width:1.7} /* the app a listen came from */
 img.real{width:18px;height:18px;flex:none;object-fit:contain;vertical-align:middle} img.real.ap{width:17px;height:17px} /* the apps' own logo files */
+/* a hairline in the text colour: dark tiles stay visible on a dark theme, white ones on a light theme */
+img.real{filter:drop-shadow(0 0 1px color-mix(in srgb,var(--text) 65%,transparent))}
+i.mono{display:inline-block;width:18px;height:18px;flex:none;vertical-align:middle;background:currentColor;-webkit-mask:var(--u) center/contain no-repeat;mask:var(--u) center/contain no-repeat} i.mono.ap{width:17px;height:17px}
+@media (forced-colors:active){i.mono{background:CanvasText}}
 .rk{width:20px;text-align:right;color:var(--text-3);font-weight:500;font-size:14px}
 .row .sl{width:44px}
 .row .av{width:44px}
@@ -145,7 +160,13 @@ img.real{width:18px;height:18px;flex:none;object-fit:contain;vertical-align:midd
 .subs{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows var(--slow) var(--ease),opacity var(--mid)}
 .run.open .subs{grid-template-rows:1fr;opacity:1}
 .subs>div{overflow:hidden;min-height:0}
-.row.sub{min-height:44px;padding:4px 0;cursor:default}
+/* the single plays of a group: a short timeline under the cover, in line with the title */
+.run{--col:60px} .run.home{--col:0px}
+.subs>div{position:relative} .subs>div::before{content:"";position:absolute;left:calc(var(--col) + 21px);top:0;bottom:21px;width:2px;background:var(--line)}
+.row.sub{min-height:34px;padding:0 0 0 calc(var(--col) + 58px);cursor:default}
+.row.sub::before{content:"";opacity:1;z-index:auto;inset:auto;position:absolute;left:calc(var(--col) + 18px);top:50%;margin-top:-4px;width:8px;height:8px;border-radius:50%;background:var(--text-3)}
+.row.sub .meta .s{margin:0} .row.sub .del{width:32px;height:32px} .subs>div>.row.sub:last-child{margin-bottom:8px}
+@media (pointer:coarse){.row.sub{min-height:44px} .row.sub .del{width:44px;height:44px}}
 .row .r b{color:var(--text);font-weight:600}
 .del{margin-left:6px;border:0;background:none;color:var(--text-3);width:36px;height:36px;border-radius:var(--r-s);display:grid;place-items:center;cursor:pointer;flex:none;opacity:0;transition:opacity var(--fast),color var(--mid),transform var(--mid) var(--ease)}
 @media (pointer:coarse){.del{width:44px;height:44px}}
@@ -164,6 +185,7 @@ img.real{width:18px;height:18px;flex:none;object-fit:contain;vertical-align:midd
 .sl img,.av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity var(--mid)}
 .sl img.on,.av img.on{opacity:1}
 .sl img.i,.av img.i{transition:none}
+main.still .sl img,main.still .av img{opacity:1;transition:none} /* a cover must not fade in while another one flies back */
 .sl.has-img svg,.av.has-img svg{opacity:0}
 .sl.has-img,.av.has-img{background-color:var(--fill)}
 
@@ -325,8 +347,6 @@ main.enter>.banner{animation:bannerin .7s var(--out) backwards}
 #nowslot .row{border-bottom:.5px solid var(--line)}
 .row .r .eq{margin-right:6px}
 .row .r:has(.eq){color:var(--accent-text);font-weight:600}
-@keyframes fresh{from{opacity:0;transform:translateY(-10px);max-height:0;min-height:0;padding-block:0;overflow:hidden}to{opacity:1;max-height:90px;min-height:60px;overflow:hidden}}
-@media (prefers-reduced-motion:no-preference){.row.fresh{animation:fresh .5s var(--out)}}
 
 /* colour: an Apple Music style accent and a glow in the colour of the cover */
 body::before{content:"";position:fixed;left:0;right:0;top:0;height:560px;pointer-events:none;z-index:-1;--g1:30%;--g2:18%;--tint:var(--tint-target,var(--accent));background:radial-gradient(75% 100% at 18% 0%,color-mix(in srgb,color-mix(in srgb,var(--tint) 55%,var(--accent)) var(--g1),transparent),transparent 70%),radial-gradient(55% 85% at 88% 0%,color-mix(in srgb,var(--accent) var(--g2),transparent),transparent 70%);animation:glow .8s var(--out) both;transition:--tint .9s ease}
@@ -379,7 +399,8 @@ body .own .chart .b.z{background:var(--line)}
 .wcta,.login form{background:var(--lg);border:0;-webkit-backdrop-filter:blur(26px) saturate(190%);backdrop-filter:blur(26px) saturate(190%);box-shadow:inset 0 1px 0 var(--lg-edge),inset 0 -1px 0 var(--lg-rim),inset 0 0 0 1px var(--lg-rim),var(--lg-drop)}
 .field{width:100%;padding:11px 13px;border-radius:var(--r-btn);border:.5px solid var(--line);background:var(--fill);font-size:16px;outline:none}
 .field:focus-visible{outline:none;box-shadow:0 0 0 2px var(--text)} /* one focus ring, not outline plus shadow */
-select.field{appearance:none;-webkit-appearance:none;padding-right:36px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 11px center;background-size:16px}
+select.field{appearance:none;-webkit-appearance:none;padding-right:36px;color:var(--text);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 11px center;background-size:16px}
+select.field option{background-color:var(--group);color:var(--text)}
 .lbar{flex-wrap:nowrap} .lbar .field{flex:1 1 0;min-width:0;max-width:320px;width:auto}
 .field[type=file]{padding:6px 8px;font-size:14px;color:var(--text-2)}
 .field[type=file]::file-selector-button{border:0;border-radius:var(--r-cover);background:var(--fill);color:var(--text);font:500 13.5px var(--text-f);padding:6px 12px;margin-right:10px;cursor:pointer}
@@ -441,7 +462,7 @@ main.slide{overflow-x:clip}
   main.enter>:nth-child(4){animation-delay:120ms} main.enter>:nth-child(5){animation-delay:160ms}
   main.enter>:nth-child(n+6){animation-delay:200ms}
   main.enter>.list{animation:none} /* its rows stagger themselves below; the block must not also fade in */
-  main.enter>.list>.row[style*="--i"],main.enter .st :is(.dayh,.row,.run)[style*="--i"]{animation:enter .36s var(--out) backwards;animation-delay:calc(var(--i)*30ms)}
+  main.enter>.list>:is(.row,.run)[style*="--i"],main.enter .st :is(.dayh,.row,.run)[style*="--i"]{animation:enter .36s var(--out) backwards;animation-delay:calc(var(--i)*30ms)}
   main.enter>.st{animation:none}
   main.enter.m>.hero{animation:none} /* the cover flies in from the list (view transition) */
   main.slide>*:not(.seg):not(.sheet){animation:slidein .5s var(--out) backwards}
@@ -454,7 +475,7 @@ main.slide{overflow-x:clip}
 @media (prefers-reduced-motion:reduce){
   /* less motion is not no feedback: fades and colour changes stay, everything that moves or scales goes */
   *,*::before,*::after{transition-property:opacity,color,background-color,border-color,box-shadow,outline-color,stroke!important;transition-duration:.15s!important;transition-delay:0s!important;animation-delay:0s!important}
-  main.enter>*:not(.sheet),main.slide>*:not(.sheet),.row.fresh{animation:fade .2s both!important}
+  main.enter>*:not(.sheet),main.slide>*:not(.sheet){animation:fade .2s both!important}
   main.enter>.list>.row,main.enter>.list,main.enter .st [style*="--i"]{animation:none!important}
   ::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}
   .eq i{animation:none!important;transform:scaleY(.6)}
@@ -471,7 +492,7 @@ main.slide{overflow-x:clip}
   body::after{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top);z-index:19;pointer-events:none;background:var(--glass);-webkit-backdrop-filter:saturate(1.8) blur(24px);backdrop-filter:saturate(1.8) blur(24px)}
   body::before{position:absolute;top:calc(54px + env(safe-area-inset-top))} /* the glow starts below the bar and scrolls with the page */
   body:has(#login:not([hidden]))::before{top:0} /* the login screen has no bar */
-  main{margin:0 auto;padding:24px 18px 40px} .foot{padding:0 18px calc(92px + env(safe-area-inset-bottom))}
+  main{margin:0 auto;padding:18px 18px 40px} .foot{padding:0 18px calc(92px + env(safe-area-inset-bottom))}
   .ttl{font-size:34px} .lead{font-size:31px}
   .cols{grid-template-columns:1fr}
   .hero{grid-template-columns:1fr;gap:20px;align-items:start} .hero .sl,.hero .av{width:min(240px,62vw)}
@@ -493,7 +514,7 @@ main.slide{overflow-x:clip}
 @media (display-mode:standalone) and (max-width:860px){[data-theme=light] body::after{background:linear-gradient(rgba(0,0,0,.4),rgba(0,0,0,.15)),var(--glass)}}
 @media (display-mode:standalone){[data-theme=light] .top::before{content:"";position:absolute;inset:0 0 auto;height:env(safe-area-inset-top);background:linear-gradient(rgba(0,0,0,.4),rgba(0,0,0,0));pointer-events:none}}
 @media (max-width:520px){
-  .card .row{gap:10px}
+  .card .row{gap:10px} .card .run{--col:52px}
   .time{width:42px;font-size:13px}
   .card .row .r{max-width:58px;overflow:hidden;text-overflow:ellipsis;font-size:12.5px}
   .card .row .r .app>span:not(.sr-only){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap} /* name stays for screen readers */
@@ -502,8 +523,10 @@ main.slide{overflow-x:clip}
 @media (pointer:coarse){
   .ibtn{width:44px;height:44px}
   .actions .btn{min-height:44px}
-  .runbtn,.stats a,h2 a.hl{position:relative}
+  .runbtn,.stats a,h2 a.hl,.back{position:relative}
   .seg button::after,.seg a::after,.runbtn::after,.stats a::after,h2 a.hl::after{content:"";position:absolute;inset:-6px 0}
-  .stats a::after{inset:-12px -4px} h2 a.hl::after{inset:-8px -4px}
+  .stats a::after{inset:-12px -4px} h2 a.hl::after{inset:-8px -4px} .back::after{content:"";position:absolute;inset:-8px -6px}
 }
 @media (max-width:380px){.seg button,.seg a{padding-inline:9px}}
+@media (prefers-reduced-transparency:reduce){.top,body::after,.tabbar{backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--bg)}}
+@media (prefers-contrast:more){.top,.tabbar,.btn.ghost,.field{border-color:var(--text-3)}}

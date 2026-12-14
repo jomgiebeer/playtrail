@@ -47,7 +47,7 @@ function calHook(day, navigate) {
   });
 }
 
-function bindDelete(box, onGone) {
+export function bindDelete(box, onGone) {
   if (!state.me?.authed) return;
   box.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-del]'); if (!b || b.disabled) return;
@@ -87,8 +87,15 @@ async function historyDay(day, navigate) {
 export async function historyPage(day, navigate) {
   if (day) return historyDay(day, navigate);
   const first = await api('history?limit=60');
+  const items = [...first.items], want = state.kept['/history'] || 60; // back from an album or artist: as far as you had loaded
+  let full = items.length === 60;
+  while (full && items.length < want) {
+    const { ts, trackId } = items[items.length - 1], limit = Math.min(200, want - items.length);
+    const part = (await api(`history?limit=${limit}&ts=${ts}&track=${trackId}`)).items;
+    items.push(...part); full = part.length === limit;
+  }
   return { title: tr('History'), body: html`<h1 class="ttl">${tr('History')}</h1><p class="muted" id="cnt" style="margin:6px 0 0">${plural(first.total, 'listen', 'listens')}</p>${jumpBar('')}<div id="hist" class="${first.items.length ? 'st' : ''}">${first.items.length ? '' : empty('clock', 'Nothing played yet', 'Your listens show up here as soon as they come in.')}</div>
-    ${first.items.length === 60 ? html`<button class="btn ghost more" type="button" id="more">${tr('Load more')}</button>` : ''}`,
+    ${full ? html`<button class="btn ghost more" type="button" id="more">${tr('Load more')}</button>` : ''}`,
   after() {
     calHook('', navigate);
     const box = $('#hist'); let last = '', cursor = null, list = null;
@@ -113,7 +120,7 @@ export async function historyPage(day, navigate) {
       if (items.length) cursor = items[items.length - 1];
       reveal(box);
     };
-    add(first.items);
+    add(items);
     riseIn(box.querySelectorAll('.dayh, .list > *'), 80);
     let total = first.total, loading = false;
     bindRuns(box);
@@ -127,7 +134,7 @@ export async function historyPage(day, navigate) {
       loading = true; more.disabled = true;
       try {
         const d = await api(`history?limit=60&ts=${cursor.ts}&track=${cursor.trackId}`);
-        add(d.items); if (d.items.length < 60) more.hidden = true;
+        add(d.items); state.kept['/history'] = (state.kept['/history'] || 60) + d.items.length; if (d.items.length < 60) more.hidden = true;
       } catch { /* the button stays; try again */ } finally { loading = false; more.disabled = false; }
     });
   } };

@@ -19,6 +19,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icons/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icons/icon-192.png">
+<link rel="preload" as="font" type="font/woff2" href="/bricolage.woff2" crossorigin>
 <script src="/boot.js"></script>
 <link rel="stylesheet" href="/app.css">
 <link rel="stylesheet" href="/overlays.css">
@@ -35,9 +36,9 @@
     <nav class="nav seg" id="nav" aria-label="Main menu"></nav>
     <div class="topright">
       <button class="find" id="openPal" type="button" aria-label="Search"><span id="icSearch" aria-hidden="true"></span><span class="ft">Search</span><kbd>⌘K</kbd></button>
-      <button class="ibtn" id="theme" type="button" aria-label="Light or dark"></button>
       <button class="btn ghost loginbtn" id="loginbtn" type="button" hidden>Log in</button>
       <a class="ibtn" id="cog" href="/settings" aria-label="Settings"></a>
+      <button class="ibtn avbtn" id="avatarbtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Account" hidden></button>
     </div>
   </header>
   <main id="view"></main>

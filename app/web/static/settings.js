@@ -1,10 +1,12 @@
-import { seg, activate, segs, place } from './seg.js';
-import { MODES, appMode, setAppMode, LOGOS, logoMode, setLogoMode, logo, KNOWN, shownApp, setAppName } from './apps.js';
-import { SCHEMES, PALETTES, LAYOUTS, scheme, palette, setScheme, setPalette, banner, setBanner, layout, setLayout } from './theme.js';
+import { seg, activate, segs, place, bounce } from './seg.js';
+import { MODES, appMode, setAppMode, LOGOS, logoMode, setLogoMode, logo, KNOWN, shownApp, setAppName, spell } from './apps.js';
+import { SCHEMES, PALETTES, scheme, palette, setScheme, setPalette, banner, setBanner, layout } from './theme.js';
 import { dupesCard, wireDupes } from './dupes.js';
 import { usersCard, wireUsers } from './users.js';
 import { tr, LANG, LANGS, setLang, WEEK, CLOCK, NUMS, setPref } from './i18n.js';
-import { ic, navigate } from './app.js';
+import { ic, navigate, syncAvatar } from './app.js';
+import { spring } from './spring.js';
+import { state, userAvatar, reveal } from './ui.js';
 import { html, raw, esc, api, apiDownload, dropPictures, AuthError, fmtNum, plural, fmtDate, ago, toast, confirmModal, updatesOn, setUpdates, checkUpdate, morph } from './lib.js';
 
 const $ = (s) => document.querySelector(s);
@@ -40,21 +42,22 @@ export function openSettings(sec, go) {
   if (layout() === 'window' && location.pathname !== '/settings') openWindow(); else go();
 }
 const cic = (id) => (id === 'nd-card' ? html`<span class="cic">${raw(logo('navidrome', 'i'))}</span>` : CARD_IC[id] ? html`<span class="cic">${ic(CARD_IC[id])}</span>` : '');
-const card = (id, title, intro, body, badge = '') => html`<section class="sec card" id="${id}" data-s="${SEC_OF[id]}" aria-labelledby="${id}-h"><div class="chead"><h3 id="${id}-h">${lay === 'list' ? html`<button type="button" class="sx" data-go="${SEC_OF[id]}" aria-expanded="false">${cic(id)}${tr(title)}${ic('down')}</button>` : html`${cic(id)}${tr(title)}`}</h3>${badge ? html`<span class="badge">${tr(badge)}</span>` : ''}</div>${intro ? html`<p>${typeof intro === 'string' ? tr(intro) : intro}</p>` : ''}${body}</section>`;
+const card = (id, title, intro, body, badge = '') => html`<section class="sec card" id="${id}" data-s="${SEC_OF[id]}" aria-labelledby="${id}-h"><div class="chead"><h3 id="${id}-h">${lay === 'list' ? html`<button type="button" class="sx" data-go="${SEC_OF[id]}" aria-expanded="false">${cic(id)}${tr(title)}${id === 'upd-card' ? raw('<i class="udot" aria-hidden="true"></i>') : ''}${ic('down')}</button>` : html`${cic(id)}${tr(title)}`}</h3>${badge ? html`<span class="badge">${tr(badge)}</span>` : ''}</div>${intro ? html`<p>${typeof intro === 'string' ? tr(intro) : intro}</p>` : ''}${body}</section>`;
 /** A setting with its name on the left and the control on the right (wraps under it on a phone). */
 const srow = (title, control, note = '') => html`<div class="srow"><div><h4>${tr(title)}</h4>${note ? html`<p>${tr(note)}</p>` : ''}</div>${control}</div>`;
 /** A file picker that looks like a button; the chosen file name replaces the label. */
 const filePick = (attrs, label) => html`<label class="btn ghost filebtn"><input class="vh" type="file" name="file" ${raw(attrs)}>${ic('clip')}<span data-fname>${tr(label)}</span></label>`;
 /** One app from the history with the name it is shown as. */
 function appRow(a) {
-  const now = shownApp(a.name), same = now === a.name;
+  const own = spell(a.name), now = shownApp(a.name), same = now === own;
   const opts = [...new Map([...KNOWN, ...(same ? [] : [now])].filter((n) => n.toLowerCase() !== a.name.toLowerCase()).map((n) => [n.toLowerCase(), n])).values()];
-  return srow(a.name, html`<select class="field" data-app="${a.name}" aria-label="${tr('Show {app} as', { app: a.name })}"><option value="">${tr('Its own name')}</option>${opts.map((n) => html`<option value="${n}" ${n === now ? 'selected' : ''}>${n}</option>`)}</select>`, plural(a.count, 'listen', 'listens'));
+  return srow(own, html`<select class="field" data-app="${a.name}" aria-label="${tr('Show {app} as', { app: own })}"><option value="">${tr('Its own name')}</option>${opts.map((n) => html`<option value="${n}" ${n === now ? 'selected' : ''}>${n}</option>`)}</select>`, plural(a.count, 'listen', 'listens'));
 }
 const group = (id, title, cards) => html`<section class="sgroup" id="${id}" data-g="${id}" aria-labelledby="${id}-h"><h2 class="grp" id="${id}-h">${tr(title)}</h2><div class="sgrid">${cards}</div></section>`;
 
 export async function settingsPage(win = false) {
   const [tokens, importers, nd, img, me, apps] = await Promise.all([load('tokens'), load('importers'), load('navidrome'), load('images'), load('me'), load('apps')]);
+  if (!me.failed) { state.me = me; syncAvatar(); }
   const people = me.admin ? await load('users') : null;
   const url = location.origin + '/apis/listenbrainz/1';
   const imp = Array.isArray(importers) ? importers : [];
@@ -63,9 +66,9 @@ export async function settingsPage(win = false) {
   const groups = GROUPS.map(([g, label, xs]) => [g, label, xs.filter(([sec]) => (sec !== 'users' || people) && (sec !== 'updates' || showUpdates))]);
   if (!groups.some(([, , xs]) => xs.some(([sec]) => sec === cur))) cur = 'display';
   return { title: tr('Settings'), body: html`<div class="sset l-${lay}${win ? ' win' : ''}"><h1 class="ttl">${tr('Settings')}</h1>
-    <div class="stabs" role="tablist" aria-label="${tr('Settings')}"><i class="sbar" aria-hidden="true"></i>${groups.map(([g, label, xs]) => html`<button type="button" role="tab" data-sg="${g}" data-first="${xs[0][0]}">${tr(label)}</button>`)}</div>
+    <div class="stabs" role="tablist" aria-label="${tr('Settings')}"><i class="sbar" aria-hidden="true"></i>${groups.map(([g, label, xs]) => html`<button type="button" role="tab" data-sg="${g}" data-first="${xs[0][0]}">${tr(label)}${g === 'app' ? raw('<i class="udot" aria-hidden="true"></i>') : ''}</button>`)}</div>
     <div class="sbody">
-    <nav class="snav" aria-label="${tr('Settings')}"><i class="spill" aria-hidden="true"></i>${groups.map(([g, label, xs]) => html`<p class="sgl" data-gl="${g}">${tr(label)}</p>${xs.map(([sec, id, t]) => html`<button type="button" data-go="${sec}">${cic(id)}<span>${tr(t)}</span>${ic('next')}</button>`)}`)}</nav>
+    <nav class="snav" aria-label="${tr('Settings')}"><i class="spill" aria-hidden="true"></i>${groups.map(([g, label, xs]) => html`<p class="sgl" data-gl="${g}">${tr(label)}</p>${xs.map(([sec, id, t]) => html`<button type="button" data-go="${sec}">${cic(id)}<span>${tr(t)}${sec === 'updates' ? raw('<i class="udot" aria-hidden="true"></i>') : ''}</span>${ic('next')}</button>`)}`)}</nav>
     <div class="spane"><button type="button" class="sback">${ic('back')}${tr('Settings')}</button>
     ${group('app', 'General', html`
     ${card('view-card', 'Display', '', html`${srow('Light or dark', html`<div id="scheme">${seg(SCHEMES, scheme(), { attr: 'data-scheme', label: tr('Light or dark') })}</div>`)}
@@ -74,14 +77,14 @@ export async function settingsPage(win = false) {
       ${srow('Time', html`<div data-pref="playtrail-clock">${seg([['24', '13:46'], ['12', '1:46 PM']], CLOCK, { attr: 'data-v', label: tr('Time') })}</div>`)}
       ${srow('Numbers', html`<div data-pref="playtrail-nums">${seg([['dot', '1.044'], ['comma', '1,044'], ['none', '1044']], NUMS, { attr: 'data-v', label: tr('Numbers') })}</div>`)}
       ${srow('Picture banner', html`<button type="button" role="switch" class="tgl" id="banner" aria-checked="${String(banner() === 'on')}" aria-label="${tr('Picture banner')}"><i></i></button>`, 'A large cover or artist photo on artist and album pages.')}
-      ${srow('Settings layout', html`<div id="slayout">${seg(LAYOUTS.map(([k, l]) => [k, tr(l)]), layout(), { attr: 'data-slay', label: tr('Settings layout') })}</div>`, 'How this page is laid out.')}
       <div class="sub"><h4>${tr('Theme')}</h4><p>${tr('Every theme has a light and a dark side.')}</p><div class="sws" id="pals">${PALETTES.map(swatch)}</div></div>`)}
     ${card('apps-card', 'Apps', '', html`${srow('App logos', html`<div id="logos">${seg(LOGOS, logoMode(), { attr: 'data-logo', label: tr('App logos') })}</div>`, 'How the app logos in your history look.')}
       ${srow('Apps in your history', html`<div id="appmode">${seg(MODES, appMode(), { attr: 'data-appmode', label: tr('Show apps as') })}</div>`, 'Shown as an icon, a name or both.')}
       <div class="sub"><h4>${tr('Names')}</h4><p>${tr('Show an app under another name, for example history from Last.fm as Tidal. Only how it looks changes; your listens stay the same.')}</p></div>
       ${apps.failed ? bad('Apps', apps.failed) : apps.length ? html`<div id="appnames">${apps.map(appRow)}</div>` : html`<p class="empty">${tr('No apps in your history yet.')}</p>`}`)}
     ${showUpdates ? card('upd-card', 'Updates', '', html`${srow('Check for updates', html`<button type="button" role="switch" class="tgl" id="upd" aria-checked="${String(updatesOn())}" aria-label="${tr('Check for updates')}"><i></i></button>`, 'Your server asks GitHub every few hours whether a newer Playtrail is out.')}
-      <div class="srow"><p class="updstate" id="updstate" aria-live="polite"></p><button type="button" class="btn ghost" id="updnow">${ic('refresh')}${tr('Check now')}</button></div>`) : ''}`)}
+      <div class="srow"><div class="updstate" id="updstate" aria-live="polite"></div><button type="button" class="btn ghost" id="updnow">${ic('refresh')}${tr('Check now')}</button></div>
+      <div class="updnotes" id="updnotes" hidden></div>`) : ''}`)}
     ${group('connect', 'Connect', html`
     ${card('tokens-card', 'API keys', html`${tr('Use a key to send what you listen to to Playtrail (for example with multi-scrobbler). Address:')} <span class="code">${url}</span>`, Array.isArray(tokens) ? html`
       <div class="list" id="tokens">${tokenRows(tokens)}</div>
@@ -105,7 +108,17 @@ export async function settingsPage(win = false) {
       <div class="inline"><button class="btn ghost" id="expbtn" type="button">${ic('download')}${tr('Download backup')}</button></div>
       <form id="restore" class="sub risky">${srow('Restore', html`<div class="inline">${filePick('accept=".zip,application/zip"', 'Choose backup')}<button class="btn ghost danger-t" type="submit">${ic('upload')}${tr('Restore')}</button></div>`, 'Replaces your current data. A copy is saved first.')}<div id="resout" class="muted" aria-live="polite"></div></form>`)}`)}
     ${group('access', 'Access', html`
-    ${card('acc-card', 'Account', me.username ? html`${tr('Logged in as')} <b>${me.username}</b>.` : '', html`${me.authed && !me.admin ? html`
+    ${card('acc-card', 'Account', me.username ? html`${tr('Logged in as')} <b>${me.username}</b>.` : '', html`${me.authed ? html`<div class="avrow">
+      <div class="avprev" id="avprev">${userAvatar(me, 300)}</div>
+      <div class="avact">
+        <h4>${tr('Profile picture')}</h4>
+        <p>${tr('Shown in the top bar. JPEG, PNG or GIF.')}</p>
+        <div class="inline">
+          <label class="btn ghost filebtn" id="avpick"><input class="vh" type="file" name="file" accept="image/jpeg,image/png,image/gif" id="avfile">${ic('image')}<span id="avlabel">${tr(me.avatar ? 'Change photo' : 'Choose photo')}</span></label>
+          <button class="btn ghost danger-t" type="button" id="avdel"${me.avatar ? '' : raw(' hidden')}>${tr('Remove')}</button>
+        </div>
+      </div>
+    </div>` : ''}${me.authed && !me.admin ? html`
       <form class="sub" id="ownpw"><h4>${tr('Change password')}</h4><p>${tr('This logs you out on your other devices.')}</p><input type="text" name="username" value="${me.username}" autocomplete="username" hidden>
         <div class="sfields"><input class="field" name="current" type="password" placeholder="${tr('Current password')}" required aria-label="${tr('Current password')}" autocomplete="current-password">
         <input class="field" name="password" type="password" placeholder="${tr('New password')}" required minlength="8" aria-label="${tr('New password')}" autocomplete="new-password"></div><div class="inline"><button class="btn" type="submit">${tr('Save password')}</button></div></form>` : ''}<div class="sub risky"><button class="btn ghost danger-t" id="logout" type="button">${ic('logout')}${tr('Log out')}</button></div>`)}
@@ -115,14 +128,10 @@ export async function settingsPage(win = false) {
     const refresh = () => document.dispatchEvent(new Event('playtrail:refresh'));
     const hints = Object.fromEntries(imp.map((i) => [i.id, i.hint]));
     document.querySelectorAll('[data-reload]').forEach((b) => b.addEventListener('click', refresh));
-    document.querySelectorAll('.filebtn input').forEach((i) => i.addEventListener('change', () => { const s = i.parentElement.querySelector('[data-fname]'); s.dataset.empty ||= s.textContent; s.textContent = [...i.files].map((f) => f.name).join(', ') || s.dataset.empty; }));
-    wireLayout([...document.querySelectorAll('.sset')].pop());
-    $('#slayout')?.addEventListener('click', (e) => {
-      const b = e.target.closest('[data-slay]'); if (!b || b.classList.contains('on')) return;
-      const v = b.dataset.slay; setLayout(v); activate(b.closest('.seg'), b);
-      toast(tr(v === 'window' ? 'The gear now opens the settings in a window' : 'Saved'));
-      if (win) { document.querySelector('dialog.swin')?.close(); if (v !== 'window') navigate('/settings'); } else if (v !== 'window') refresh();
-    });
+    document.querySelectorAll('.filebtn input').forEach((i) => i.addEventListener('change', () => { const s = i.parentElement.querySelector('[data-fname]'); if (!s) return; s.dataset.empty ||= s.textContent; s.textContent = [...i.files].map((f) => f.name).join(', ') || s.dataset.empty; }));
+    const root = [...document.querySelectorAll('.sset')].pop();
+    reveal(root);
+    const glide = wireLayout(root);
     wireDupes(why);
     wireUsers(act, refresh);
     document.querySelectorAll('[data-jump]').forEach((a) => a.addEventListener('click', (e) => {
@@ -204,7 +213,56 @@ export async function settingsPage(win = false) {
       const b = e.target.closest('[data-logo]'); if (!b || b.classList.contains('on')) return;
       setLogoMode(b.dataset.logo); activate(b.closest('.seg'), b); toast(tr('Saved'));
     });
-    const updState = (now = false) => { const box = $('#updstate'); if (!box) return; if (!now && !updatesOn()) { box.textContent = tr('Automatic checks are off.'); return; } box.textContent = tr('Checking…'); return checkUpdate(now).then((u) => { box.innerHTML = !u ? esc(tr('Could not check for updates.')) : u.newer ? html`<a href="${u.url}" target="_blank" rel="noopener">${tr('{v} is available', { v: u.latest })} ${ic('next')}</a>`.__raw : esc(tr('You have the newest version ({v}).', { v: u.current })); return u; }); };
+    const setDot = (on) => { root?.classList.toggle('has-upd', on); $('#cog')?.classList.toggle('has-upd', on); glide(); };
+    const updState = (now = false) => {
+      const box = root?.querySelector('#updstate'), notes = root?.querySelector('#updnotes'); if (!box) return;
+      const showNotes = (u) => {
+        if (!notes) return;
+        if (!u?.latest) { notes.hidden = true; notes.innerHTML = ''; return; }
+        const body = u.notes ? releaseNotes(u.notes) : [];
+        notes.hidden = false;
+        notes.innerHTML = html`<div class="updnotes-h"><h4>${tr("What's new in {v}", { v: u.latest })}</h4><a class="updnotes-gh" href="${u.url}" target="_blank" rel="noopener">${tr('View on GitHub')}${ic('newtab')}</a></div>${body.length ? html`<div class="updnotes-b clamp">${body}</div><button type="button" class="updnotes-more" aria-expanded="false" hidden><span>${tr('Read more')}</span>${ic('down')}</button>` : ''}`.__raw;
+        const b = notes.querySelector('.updnotes-b'), more = notes.querySelector('.updnotes-more');
+        if (!b || !more) return;
+        const fit = () => {
+          if (!b.clientHeight || b.classList.contains('open') || b.getAnimations().length) return;
+          b.classList.add('clamp');
+          const tall = b.scrollHeight > b.clientHeight + 8;
+          more.hidden = !tall;
+          if (!tall) b.classList.remove('clamp');
+        };
+        new ResizeObserver(fit).observe(b);
+        fit();
+        more.addEventListener('click', () => {
+          const from = b.offsetHeight;
+          b.getAnimations().forEach((a) => a.cancel());
+          const open = b.classList.toggle('open');
+          b.classList.toggle('clamp', !open);
+          if (!calm()) {
+            b.style.overflow = 'hidden';
+            b.animate([{ maxHeight: from + 'px' }, { maxHeight: b.offsetHeight + 'px' }], { duration: 340, easing: EASE }).onfinish = () => b.style.removeProperty('overflow');
+          }
+          more.classList.toggle('open', open);
+          more.setAttribute('aria-expanded', String(open));
+          more.querySelector('span').textContent = tr(open ? 'Show less' : 'Read more');
+        });
+      };
+      if (!now && !updatesOn()) {
+        box.innerHTML = html`<span class="upd-title">${tr('Automatic checks are off.')}</span>${me.version ? html`<span class="upd-ver num">Playtrail ${me.version}</span>` : ''}`.__raw;
+        setDot(false); showNotes(null); return;
+      }
+      box.innerHTML = html`<span class="upd-ver">${tr('Checking…')}</span>`.__raw;
+      return checkUpdate(now).then((u) => {
+        setDot(Boolean(u?.newer));
+        box.innerHTML = !u
+          ? html`<span class="upd-ver">${tr('Could not check for updates.')}</span>`.__raw
+          : u.newer
+            ? html`<span class="upd-title"><i class="upd-pip" aria-hidden="true"></i>${tr('Update available')}</span><span class="upd-ver num">${u.current} → <b>${u.latest}</b></span>`.__raw
+            : html`<span class="upd-title">${tr('Up to date')}</span><span class="upd-ver num">${tr('You have the newest version ({v}).', { v: u.current })}</span>`.__raw;
+        showNotes(u);
+        return u;
+      });
+    };
     updState();
     $('#updnow')?.addEventListener('click', (e) => { const b = e.currentTarget; b.classList.add('spin'); act(b, async () => { const [u] = await Promise.all([updState(true), new Promise((ok) => setTimeout(ok, 700))]); toast(!u ? tr('Could not check for updates.') : u.newer ? tr('New update found: {v}', { v: u.latest }) : tr('No new update')); }).finally(() => b.classList.remove('spin')); }); // at least one turn, so a fast answer still shows it looked
     $('#upd')?.addEventListener('click', (e) => {
@@ -229,6 +287,35 @@ export async function settingsPage(win = false) {
       setPalette(b.dataset.skin);
       $('#pals').querySelectorAll('.sw').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); });
     });
+    const paintAvatar = (id) => {
+      me.avatar = id || '';
+      if (state.me) state.me.avatar = me.avatar;
+      syncAvatar();
+      const prev = root.querySelector('#avprev');
+      if (prev) { prev.innerHTML = userAvatar(me, 300).__raw; reveal(prev); }
+      const lbl = root.querySelector('#avlabel');
+      if (lbl) lbl.textContent = tr(me.avatar ? 'Change photo' : 'Choose photo');
+      const del = root.querySelector('#avdel');
+      if (del) del.hidden = !me.avatar;
+    };
+    const avPick = root.querySelector('#avpick');
+    root.querySelector('#avfile')?.addEventListener('change', async (e) => {
+      const input = e.target, file = input.files?.[0];
+      if (!file || input.disabled) return;
+      input.disabled = true; avPick?.classList.add('busy');
+      try {
+        const body = new FormData(); body.append('file', file);
+        const r = await api('avatar', { method: 'POST', body });
+        paintAvatar(r.avatar);
+        toast(tr('Profile picture updated'));
+      } catch (err) { if (!(err instanceof AuthError)) toast(why(err)); }
+      finally { input.value = ''; input.disabled = false; avPick?.classList.remove('busy'); }
+    });
+    root.querySelector('#avdel')?.addEventListener('click', (e) => act(e.currentTarget, async () => {
+      await api('avatar', { method: 'DELETE' });
+      paintAvatar('');
+      toast(tr('Profile picture removed'));
+    }));
     $('#ownpw')?.addEventListener('submit', (e) => {
       e.preventDefault(); const f = e.target;
       act(f.querySelector('button'), async () => {
@@ -248,10 +335,17 @@ function wireLayout(root) {
   const phone = () => matchMedia('(max-width:760px)').matches;
   const cards = [...root.querySelectorAll('.sec.card')];
   const before = () => new Map(cards.map((c) => [c, [c.offsetHeight, c.classList.contains('open')]]));
+  let pillY = null, pillSpring = null;
+  const movePill = (pill, y) => {
+    const set = (v) => { pillY = v; pill.style.transform = `translateY(${v}px)`; };
+    const velocity = pillSpring?.velocity ?? 0; pillSpring?.stop();
+    if (pillY === null || !root.classList.contains('ready')) set(y);
+    else pillSpring = spring({ ...bounce(y - pillY), from: pillY, to: y, velocity, onUpdate: set });
+  };
   const glide = () => { // the menu highlight and the tab underline move to the chosen one
     segs(root).forEach((s) => place(s, s)); // cards that just became visible, sit in the window or changed width were measured at width 0 or at another size
     const on = root.querySelector('.snav .on'), pill = root.querySelector('.spill');
-    if (on && pill) { pill.style.transform = `translateY(${on.offsetTop}px)`; pill.style.height = on.offsetHeight + 'px'; }
+    if (on && pill) { movePill(pill, on.offsetTop); pill.style.height = on.offsetHeight + 'px'; }
     const t = root.querySelector('.stabs .on'), bar = root.querySelector('.sbar');
     if (t && bar) { bar.style.transform = `translateX(${t.offsetLeft}px)`; bar.style.width = t.offsetWidth + 'px'; }
   };
@@ -294,6 +388,7 @@ function wireLayout(root) {
   paint();
   requestAnimationFrame(() => root.classList.add('ready')); // from now on the highlight glides; not on the first paint
   new ResizeObserver(glide).observe(root);
+  return glide;
 }
 
 /** Settings as a window over the page you were on; Esc, the cross or a click beside it closes it. */
@@ -327,6 +422,31 @@ const tokenRows = (tokens) => tokens.length
 
 const ndState = (nd) => nd.env ? html`<p class="muted">${tr('Set through the server\'s environment variables.')}</p>`
   : nd.on ? html`<p>${tr('Connected to {url} as {user}.', { url: nd.url, user: nd.user })}</p>` : html`<p class="muted">${tr('Not connected yet.')}</p>`;
+
+/** Turns simple GitHub release notes (headings, bullets, **bold**, `code`) into escaped HTML. */
+function releaseNotes(md) {
+  const inline = (s) => {
+    const out = []; let i = 0;
+    for (const m of s.matchAll(/\*\*([^*\n]+)\*\*|`([^`\n]+)`/g)) {
+      if (m.index > i) out.push(html`${s.slice(i, m.index)}`);
+      out.push(m[1] ? html`<b>${m[1]}</b>` : html`<code>${m[2]}</code>`);
+      i = m.index + m[0].length;
+    }
+    if (i < s.length) out.push(html`${s.slice(i)}`);
+    return out;
+  };
+  const blocks = []; let items = [];
+  const flush = () => { if (items.length) { blocks.push(html`<ul>${items}</ul>`); items = []; } };
+  for (const rawLine of String(md || '').replace(/\r/g, '').split('\n')) {
+    const line = rawLine.trim();
+    if (!line || /^full changelog:/i.test(line)) { flush(); continue; }
+    if (/^#{1,4}\s+/.test(line)) { flush(); blocks.push(html`<h5>${inline(line.replace(/^#{1,4}\s+/, ''))}</h5>`); continue; }
+    if (/^[-*•]\s+/.test(line)) { items.push(html`<li>${inline(line.replace(/^[-*•]\s+/, ''))}</li>`); continue; }
+    flush(); blocks.push(html`<p>${inline(line)}</p>`);
+  }
+  flush();
+  return blocks;
+}
 
 const imgText = (i) => i.albums + i.artists === 0
   ? tr('All albums and artists have a picture.')
