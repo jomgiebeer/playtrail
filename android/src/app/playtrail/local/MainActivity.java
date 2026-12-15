@@ -41,7 +41,7 @@ public class MainActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private SharedPreferences prefs;
     private M3 m3;
-    private String home, mode, materialJs;
+    private String home, mode, materialJs, back;
     private int failures;
 
     @Override
@@ -79,12 +79,14 @@ public class MainActivity extends Activity {
     }
 
     private void showMenu() {
+        back = web != null && mode != null && !StartMenu.DEMO.equals(mode) ? web.getUrl() : null; // Back in the menu returns here
         closeWeb();
         setContentView(new StartMenu(this, m3, this::open).build());
     }
 
     /** Opens Playtrail in the chosen place: the server on this phone, your own server, or the demo. */
     private void open() {
+        back = null;
         closeWeb();
         mode = prefs.getString("mode", StartMenu.LOCAL);
         home = StartMenu.DEMO.equals(mode) ? DEMO_URL : StartMenu.REMOTE.equals(mode) ? prefs.getString("url", "") : LOCAL_URL;
@@ -118,6 +120,7 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView v, String url) {
                 material(v);
+                if (!StartMenu.DEMO.equals(mode)) v.evaluateJavascript(asset("phone.js"), null); // Settings → This phone
                 // the web app starts in English; on a Dutch phone pick Dutch once, until changed in Settings
                 if (T.nl()) v.evaluateJavascript("if(!localStorage.getItem('playtrail-lang')){localStorage.setItem('playtrail-lang','nl');location.reload()}", null);
             }
@@ -327,7 +330,11 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (web != null && web.canGoBack()) web.goBack();
+        if (web == null && back != null) { // the menu opened from Settings: back without changing anything
+            String url = back;
+            open();
+            web.loadUrl(url);
+        } else if (web != null && web.canGoBack()) web.goBack();
         else moveTaskToBack(true); // keep the server running
     }
 }

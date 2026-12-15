@@ -57,11 +57,11 @@ No NAS? Choose **On this phone**. The same Playtrail server runs on the phone, w
 
 ### Settings → This phone
 
-Inside the app, Playtrail's own Settings get a part **This phone** under **Connect**. There you see the last song sent and when, or why it did not go through. Each app has its own switch, so you can leave out a podcast app or a radio app. You also turn on following your music, battery optimisation and **Home network** there, and **Change server** brings you back to the start menu. The part is only there inside the app, not in a browser.
+Inside the app, Playtrail's own Settings get a part **This phone** under **Connect**. There you see the last song sent and when, or why it did not go through. Each app has its own switch, so you can leave out a podcast app or a radio app. You also turn on following your music, battery optimisation and **Home network** there, and **Change server** brings you back to the start menu. The app adds this part to the page itself (`assets/phone.js`), so it works with any Playtrail server, also one that is not updated. It is only there inside the app, not in a browser.
 
 The app asks once to skip battery optimisation, so Android does not stop it in the background.
 
-On a server older than this change, **Listening along** in the start menu shows the same status and switches instead.
+Until you have opened **Settings → This phone** once, **Listening along** in the start menu shows the same status and switches.
 
 Press and hold the app icon and choose **Start menu** to come back to these choices. **View the demo** shows the app with a made-up history; nothing is saved.
 
@@ -117,7 +117,7 @@ Tested by hand on a Samsung Galaxy S25 Ultra (Android 16) with Spotify, against 
 | Switching Spotify off, then on | Nothing is sent while off, also not the song that is playing; sent again after |
 | Battery optimisation | Asked once; after you allow it the button is gone |
 | **This phone** in Settings | Shows the status; app switches, battery, notification access, home network and **Change server** call the app (in a browser with the app simulated) |
-| Start menu on a server without **This phone** | Still shows **Listening along** |
+| **This phone** on a server without changes | Added by the app to the unchanged Settings page; menu, switches and refresh work |
 | Phone in Dutch, app set to English | All text follows the language |
 | Regular YouTube video | Not counted |
 
