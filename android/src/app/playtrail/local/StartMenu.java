@@ -223,7 +223,7 @@ final class StartMenu {
         }).start();
     }
 
-    /** Status, battery and which apps count, until your server's Settings has "This phone" (Playtrail after v0.4.5). */
+    /** Status, battery and which apps count, until Settings → This phone has been opened once. */
     private View listening() {
         LinearLayout c = column();
         c.setPadding(m.px(16), m.px(16), m.px(16), m.px(8));
